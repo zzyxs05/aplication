@@ -1,0 +1,19 @@
+# ============================================================
+# 复制本文件为 local.properties，然后填入全组统一的值。
+#
+#   cp local.properties.example local.properties
+#
+# local.properties 不会进入 Git，真实值请向组长要。
+#
+# 三项必须与全组一致，否则地图黑屏、云端读不到同一份数据。
+# ============================================================
+
+# 高德地图 Key
+AMAP_KEY=YOUR_AMAP_KEY_HERE
+
+# 腾讯云开发 —— 环境 ID
+CLOUDBASE_ENV_ID=YOUR_CLOUDBASE_ENV_ID_HERE
+
+# 腾讯云开发 —— Publishable Key（控制台 → API Key 管理）
+# 只填 Publishable Key，管理级 API Key 不允许进客户端
+CLOUDBASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY_HERE

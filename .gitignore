@@ -1,0 +1,28 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Kotlin 编译中间产物（含编译器错误日志，不该进仓库）
+.kotlin/
+
+# IDE 配置目录整体忽略（协作时各自的本机配置不同，提交只会制造冲突）
+/.idea/
+
+# 密钥与签名
+*.jks
+*.keystore
+!app/keystore/debug.keystore
+keystore.properties
+google-services.json

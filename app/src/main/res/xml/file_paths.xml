@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 可共享的路径。拍照时把图片写到 cache/captured/ 下再交给相机 App -->
+<paths>
+    <cache-path
+        name="captured"
+        path="captured/" />
+</paths>
