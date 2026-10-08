@@ -123,10 +123,12 @@ class CloudBaseUserRepository(
 
     /** 把底层异常翻译成可直接展示给用户的文案 */
     private fun reasonOf(e: Exception): String = when (e) {
-        is java.net.UnknownHostException -> "连不上服务器，请检查网络"
-        is java.net.SocketTimeoutException -> "请求超时，请重试"
-        is java.net.ConnectException -> "无法连接服务器，请检查网络"
-        else -> e.message ?: "未知错误"
+        // 【临时诊断】带上异常类型，方便在界面上直接看出是哪一类失败；排查完还原成原来的纯文案
+        is java.net.UnknownHostException ->
+            "连不上服务器，请检查网络【诊断：DNS 解析失败 ${e.message}】"
+        is java.net.SocketTimeoutException -> "请求超时，请重试【诊断：SocketTimeout】"
+        is java.net.ConnectException -> "无法连接服务器，请检查网络【诊断：Connect 被拒】"
+        else -> "${e.message ?: "未知错误"}【诊断：${e.javaClass.simpleName}】"
     }
 
     private companion object {

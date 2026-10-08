@@ -39,11 +39,12 @@ class AppContainer(private val activity: ComponentActivity) : AppDependencies {
         initialToken = BuildConfig.CLOUDBASE_PUBLISHABLE_KEY,
     )
 
+    private val authApi = AuthApi(cloudBase)
     private val treasureApi = TreasureApi(cloudBase, Gson())
     private val storageApi = StorageApi(cloudBase)
 
     override val userRepository: UserRepository = CloudBaseUserRepository(
-        authApi = AuthApi(cloudBase),
+        authApi = authApi,
         client = cloudBase,
         tokenStore = tokenStore,
         publishableKey = BuildConfig.CLOUDBASE_PUBLISHABLE_KEY,
