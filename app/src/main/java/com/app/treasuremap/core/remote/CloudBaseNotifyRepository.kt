@@ -36,10 +36,14 @@ class CloudBaseNotifyRepository(
         changes.value++
     }
 
-    /** StateFlow 的 map 会先发一次当前值，所以首页红点能立刻拿到初始数 */
+    /**
+     * StateFlow 的 map 会先发一次当前值，所以首页红点能立刻拿到初始数。
+     *
+     * 查询失败时按 0 处理：这一路是界面直接收集的，异常冒出去会把收集协程带崩。
+     */
     override fun observeUnreadCount(userId: String): Flow<Int> =
         changes.map {
-            api.listAll().count { row ->
+            runCatching { api.listAll() }.getOrDefault(emptyList()).count { row ->
                 row.createdBy == userId && row.foundBy != null && row.readAt == null
             }
         }
