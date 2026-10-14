@@ -1,16 +1,10 @@
 package com.app.treasuremap.core.remote
 
+import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** 认证接口：发码 → 校验 → signup（signup 同时绑定 username 和 password） */
 class AuthApi(private val client: CloudBaseClient) {
@@ -65,6 +59,33 @@ class AuthApi(private val client: CloudBaseClient) {
         path = "/auth/v1/signin",
         body = mapOf("username" to userId, "password" to password),
     )
+
+    /**
+     * 用 refresh_token 换新的 access_token。
+     *
+     * 服务端行为：原 refresh_token 用一次即作废，同时签发新的（登录响应里的
+     * `expires_in` 是 7200 秒，所以 access_token 两小时必过期）。
+     *
+     * **不能带 Authorization**：实测带 Publishable Key 会被判
+     * `401 token hash not match`，不带才返回 200。
+     *
+     * @throws CloudBaseException refresh_token 失效/过期时抛 400 invalid_grant
+     */
+    suspend fun refreshAccessToken(refreshToken: String): JsonObject? = client.objectOrNull(
+        method = "POST",
+        path = TOKEN_PATH,
+        body = mapOf(
+            "grant_type" to "refresh_token",
+            "refresh_token" to refreshToken,
+        ),
+        // 空值 = 显式去掉这个头
+        extraHeaders = mapOf("Authorization" to ""),
+    )
+
+    private companion object {
+        /** 获取 / 刷新 token，走 grant_type 分流（refresh_token / password / client_credentials） */
+        const val TOKEN_PATH = "/auth/v1/token"
+    }
 }
 
 /** treasures 表读写（PostgREST 风格，查询条件直接拼在 URL 上，如 `?id=eq.xxx`） */
@@ -122,64 +143,70 @@ class TreasureApi(
 }
 
 /**
- * 云存储上传：取上传信息 → PUT 到 COS 直传地址 → 返回 downloadUrl。
- * 第二步是另一个域名和另一套鉴权头，所以不走 CloudBaseClient。
+ * 云存储上传：PG 云存储直传 —— 把文件字节 POST 到 `/v1/storages/object/{bucket}/{name}`，
+ * 再拼一个同路径的下载地址返回。
+ *
+ * ⚠️ 本环境的云存储是 **PG 云存储**，不能用传统云存储的
+ * `POST /v1/storages/get-objects-upload-info` + COS 直传那套：
+ * 实测该接口对本环境只会返回
+ * `pgstore: objectId must contain bucket prefix`（不带目录前缀）或
+ * `STORAGE_CONTENT_LENGTH_REQUIRED`（带前缀），拿不到 uploadUrl。
+ *
+ * 下载地址能直接打开的前提是 **bucket 权限为"所有人可读"**；
+ * 私有 bucket 只能用带签名的临时链接，而临时链接会过期，不能存进数据库。
+ *
+ * @param bucket 目标桶，取自 local.properties 的 CLOUDBASE_STORAGE_BUCKET，
+ * 需先在 CloudBase 控制台创建（匿名身份无权建桶，会 403 STORAGE_ACCESS_DENIED）
  */
 class StorageApi(
     private val client: CloudBaseClient,
-    private val uploader: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(120, TimeUnit.SECONDS)
-        .build(),
+    private val bucket: String,
 ) {
 
     /**
-     * 上传图片，返回可直接访问的 downloadUrl；失败返回 null。
+     * 上传图片，返回可直接写进数据库、渲染时可打开的 URL；失败返回 null。
+     *
      * @param ext 扩展名，含点，如 `.jpg`
      */
     suspend fun uploadImage(bytes: ByteArray, ext: String = ".jpg"): String? {
-        val objectId = "treasures/${System.currentTimeMillis()}-" +
+        if (bucket.isBlank()) {
+            Log.e(TAG, "上传失败：local.properties 里没配 CLOUDBASE_STORAGE_BUCKET")
+            return null
+        }
+
+        // 只用安全字符，拼进 URL 不需要再编码
+        val name = "${System.currentTimeMillis()}-" +
             "${UUID.randomUUID().toString().take(8)}$ext"
+        val path = "$OBJECT_PATH/$bucket/$name"
 
-        // 步骤 1：取上传信息
-        val infoArray = client.arrayOrNull(
-            method = "POST",
-            path = "/v1/storages/get-objects-upload-info",
-            body = listOf(mapOf("objectId" to objectId)),
-        ) ?: return null
+        try {
+            client.rawBody(
+                method = "POST",
+                path = path,
+                body = bytes,
+                contentType = "image/jpeg",
+            )
+        } catch (e: CloudBaseException) {
+            Log.e(
+                TAG,
+                "上传失败 http=${e.statusCode} code=${e.code} msg=${e.message} path=$path " +
+                    "size=${bytes.size}",
+            )
+            return null
+        } catch (e: Exception) {
+            Log.e(TAG, "上传异常 path=$path size=${bytes.size}", e)
+            return null
+        }
 
-        val info = infoArray.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-        val uploadUrl = info.stringOrNull("uploadUrl") ?: return null
-        val authorization = info.stringOrNull("authorization") ?: return null
-        val token = info.stringOrNull("token") ?: return null
-        val meta = info.stringOrNull("cloudObjectMeta") ?: return null
-        val downloadUrl = info.stringOrNull("downloadUrl") ?: return null
-
-        // 步骤 2：PUT 到 COS
-        val success = putToCos(uploadUrl, bytes, authorization, token, meta)
-        return if (success) downloadUrl else null
+        val url = "${client.baseUrl}$path"
+        Log.i(TAG, "上传成功 size=${bytes.size} url=$url")
+        return url
     }
 
-    private suspend fun putToCos(
-        url: String,
-        bytes: ByteArray,
-        authorization: String,
-        token: String,
-        meta: String,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authorization)
-            .header("X-Cos-Security-Token", token)
-            .header("X-Cos-Meta-Fileid", meta)
-            .put(bytes.toRequestBody("image/jpeg".toMediaType()))
-            .build()
+    private companion object {
+        const val TAG = "CloudBaseStorage"
 
-        runCatching {
-            uploader.newCall(request).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        /** PG 云存储的桶/对象路径，下载也走同一路径 */
+        const val OBJECT_PATH = "/v1/storages/object"
     }
-
-    private fun JsonObject.stringOrNull(key: String): String? =
-        get(key)?.takeIf { !it.isJsonNull }?.asString
 }

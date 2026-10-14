@@ -40,14 +40,19 @@ class AppContainer(private val activity: ComponentActivity) : AppDependencies {
     )
 
     private val treasureApi = TreasureApi(cloudBase, Gson())
-    private val storageApi = StorageApi(cloudBase)
+    private val storageApi = StorageApi(
+        cloudBase,
+        bucket = BuildConfig.CLOUDBASE_STORAGE_BUCKET,
+    )
 
-    override val userRepository: UserRepository = CloudBaseUserRepository(
+    private val cloudBaseUserRepository = CloudBaseUserRepository(
         authApi = AuthApi(cloudBase),
         client = cloudBase,
         tokenStore = tokenStore,
         publishableKey = BuildConfig.CLOUDBASE_PUBLISHABLE_KEY,
     )
+
+    override val userRepository: UserRepository = cloudBaseUserRepository
 
     override val treasureRepository: TreasureRepository = CloudBaseTreasureRepository(
         api = treasureApi,
@@ -62,6 +67,10 @@ class AppContainer(private val activity: ComponentActivity) : AppDependencies {
     override val imageStore: ImageStore = RealImageStore(activity, storageApi)
 
     init {
+        // access_token 两小时过期：任意请求撞上 401 ACCESS_TOKEN_EXPIRED 时，
+        // 用 refresh_token 静默换新的，再把刚才那次请求原地重试一遍
+        cloudBase.onAccessTokenExpired = { cloudBaseUserRepository.refreshSession() }
+
         // 必须早于任何 MapView / AMapLocationClient 创建
         AmapInitializer.init(activity)
     }

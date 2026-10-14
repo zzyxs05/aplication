@@ -97,6 +97,43 @@ class CloudBaseUserRepository(
         return true
     }
 
+    /**
+     * access_token 过期（2 小时）时用 refresh_token 换新的。
+     *
+     * refresh_token 是一次性的：服务端换完会发新的，所以每次都要连着存回去，
+     * 否则下次就没得刷了。这里沿用本地 user_id，不用响应里的 `sub`——
+     * sub 是数字用户 ID，而业务表存的是登录名。
+     *
+     * @return 是否换到了新 token
+     */
+    suspend fun refreshSession(): Boolean {
+        val refreshToken = tokenStore.refreshToken() ?: return false
+        val userId = tokenStore.userId() ?: return false
+
+        val result = try {
+            authApi.refreshAccessToken(refreshToken)
+        } catch (e: CloudBaseException) {
+            // 400 invalid_grant = refresh_token 也过期了/已被别人刷过，只能重新登录
+            Log.e(TAG, "刷新 token 失败 http=${e.statusCode} code=${e.code} msg=${e.message}")
+            return false
+        } catch (e: Exception) {
+            Log.e(TAG, "刷新 token 异常", e)
+            return false
+        }
+
+        val accessToken = result?.get("access_token")?.takeIf { !it.isJsonNull }?.asString
+        if (accessToken == null) {
+            Log.e(TAG, "刷新 token 失败：响应里没有 access_token body=$result")
+            return false
+        }
+        val newRefreshToken = result.get("refresh_token")?.takeIf { !it.isJsonNull }?.asString
+            ?: refreshToken
+
+        applySession(accessToken, newRefreshToken, userId)
+        Log.i(TAG, "token 已刷新")
+        return true
+    }
+
     override suspend fun currentUser(): String? {
         val token = tokenStore.accessToken() ?: return null
         val userId = tokenStore.userId() ?: return null

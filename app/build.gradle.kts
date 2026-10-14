@@ -36,6 +36,11 @@ android {
             "String", "CLOUDBASE_PUBLISHABLE_KEY",
             "\"${props.getProperty("CLOUDBASE_PUBLISHABLE_KEY").orEmpty()}\"",
         )
+        // PG 云存储的桶名：需先在 CloudBase 控制台创建，权限设为"所有人可读"
+        buildConfigField(
+            "String", "CLOUDBASE_STORAGE_BUCKET",
+            "\"${props.getProperty("CLOUDBASE_STORAGE_BUCKET").orEmpty()}\"",
+        )
         manifestPlaceholders["AMAP_KEY"] = amapKey
     }
 

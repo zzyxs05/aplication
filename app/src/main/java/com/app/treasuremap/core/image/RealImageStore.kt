@@ -1,6 +1,7 @@
 package com.app.treasuremap.core.image
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
@@ -75,25 +76,44 @@ class RealImageStore(
      * 上传到 CloudBase 云存储。
      *
      * 本地路径直接读文件，content:// 走 contentResolver 读成字节流；当前未做压缩。
+     * 每一步失败都打日志：以前这里全是静默返回 null，界面只剩一句笼统的「图片上传失败」。
      */
     override suspend fun upload(ref: String): String? {
-        val bytes = readBytes(ref) ?: return null
-        return storageApi.uploadImage(bytes)
+        val bytes = readBytes(ref)
+        if (bytes == null) {
+            Log.e(TAG, "upload: 读取本地图片失败，ref=${ref.take(120)}")
+            return null
+        }
+
+        val url = storageApi.uploadImage(bytes)
+        if (url == null) {
+            Log.e(TAG, "upload: 云存储返回失败（详细原因见 $STORAGE_TAG 的日志）")
+        }
+        return url
     }
 
     private suspend fun readBytes(ref: String): ByteArray? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             if (ref.startsWith("content://")) {
                 activity.contentResolver.openInputStream(Uri.parse(ref))?.use { it.readBytes() }
             } else {
                 val file = File(ref.removePrefix("file://"))
                 if (file.exists()) file.readBytes() else null
             }
-        }.getOrNull()
+        } catch (t: Throwable) {
+            // 原来是 runCatching 静默吞掉：相机原图大、相册 URI 读不出来都会走到这里
+            Log.e(TAG, "readBytes: 读取失败 ref=${ref.take(120)} scheme=${ref.substringBefore(':')}", t)
+            null
+        }
     }
 
     private fun newImageFile(): File {
         val dir = File(activity.cacheDir, "captured").apply { if (!exists()) mkdirs() }
         return File(dir, "img_${System.currentTimeMillis()}.jpg")
+    }
+
+    private companion object {
+        const val TAG = "ImageStore"
+        const val STORAGE_TAG = "CloudBaseStorage"
     }
 }

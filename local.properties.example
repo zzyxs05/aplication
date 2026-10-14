@@ -17,3 +17,7 @@ CLOUDBASE_ENV_ID=YOUR_CLOUDBASE_ENV_ID_HERE
 # 腾讯云开发 —— Publishable Key（控制台 → API Key 管理）
 # 只填 Publishable Key，管理级 API Key 不允许进客户端
 CLOUDBASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY_HERE
+
+# 腾讯云开发 —— 云存储的桶名（控制台 → 云存储 → 创建 Bucket）
+# 必须是"所有人可读"，否则图片 URL 存进数据库后别人打不开
+CLOUDBASE_STORAGE_BUCKET=treasures
