@@ -67,7 +67,17 @@ class RealImageStore(
         return deferred.await()
     }
 
+    /**
+     * 引用有两种形态，必须分开处理：
+     * - 刚拍 / 刚选的本地引用：`content://`（相册）、绝对路径或 `file://`（相机）
+     * - 上传成功、已写进数据库的云端 URL：`http(s)://`
+     *
+     * 云端 URL 不能走 [Uri.fromFile]：那会得到一个 **file scheme** 的 Uri
+     * （路径里塞着 "https:/..."），渲染方按 scheme 分流时会当成本地文件去
+     * contentResolver 打开，必然 FileNotFound → 图片永远只剩占位图。
+     */
     override fun resolveUri(ref: String): Uri = when {
+        ref.startsWith("http://") || ref.startsWith("https://") -> Uri.parse(ref)
         ref.startsWith("content://") || ref.startsWith("file://") -> Uri.parse(ref)
         else -> Uri.fromFile(File(ref))
     }
