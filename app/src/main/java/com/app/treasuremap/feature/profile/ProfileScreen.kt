@@ -83,6 +83,15 @@ fun ProfileScreen(deps: AppDependencies) {
                 onClick = { nav.toNotifyList() },
             )
 
+            Spacer(Modifier.height(10.dp))
+
+            SettingRow(
+                emoji = "👣",
+                title = "我的足迹",
+                subtitle = "我埋过的、我找到的，按时间回看",
+                onClick = { nav.toFootprint() },
+            )
+
             Spacer(Modifier.height(26.dp))
             SectionTitle(text = "关于")
             Spacer(Modifier.height(10.dp))

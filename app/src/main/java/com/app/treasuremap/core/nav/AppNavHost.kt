@@ -12,6 +12,8 @@ import com.app.treasuremap.feature.bury.BuryScreen
 import com.app.treasuremap.feature.find.FindListScreen
 import com.app.treasuremap.feature.find.FindMapScreen
 import com.app.treasuremap.feature.find.TreasureDetailScreen
+import com.app.treasuremap.feature.footprint.FootprintScreen
+import com.app.treasuremap.feature.guide.ProximityGuideScreen
 import com.app.treasuremap.feature.main.MainScaffold
 import com.app.treasuremap.feature.main.MainTab
 import com.app.treasuremap.feature.notify.NotifyScreen
@@ -33,5 +35,7 @@ fun AppNavHost(deps: AppDependencies, router: AppRouter) {
         is Screen.TreasureDetail -> TreasureDetailScreen(deps, screen.treasureId)
         is Screen.FindMap -> FindMapScreen(deps, screen.focusId)
         Screen.Notify -> NotifyScreen(deps)
+        is Screen.Proximity -> ProximityGuideScreen(deps, screen.treasureId)
+        Screen.Footprint -> FootprintScreen(deps)
     }
 }
