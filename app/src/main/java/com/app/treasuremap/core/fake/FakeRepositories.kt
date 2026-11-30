@@ -89,6 +89,28 @@ class FakeTreasureRepository : TreasureRepository {
     override suspend fun findNearby(point: GeoPoint, radiusMeters: Double): List<Treasure> =
         treasures.filter { haversineMeters(it.point, point) <= radiusMeters }
 
+    override suspend fun listBuriedBy(userId: String): List<Treasure> =
+        treasures.filter { it.createdBy == userId }.sortedByDescending { it.createdAt }
+
+    override suspend fun listFoundBy(userId: String): List<Treasure> =
+        treasures.filter { it.foundBy == userId }.sortedByDescending { it.foundAt ?: 0L }
+
+    override suspend fun listBySpot(spotKey: String): List<Treasure> =
+        treasures.filter { it.spotKey == spotKey }.sortedBy { it.createdAt }
+
+    override suspend fun addFindNote(id: String, note: String) {
+        val index = treasures.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val target = treasures[index]
+        if (target.foundBy == null || target.foundBy != currentUserId) return
+
+        val trimmed = note.trim()
+        if (trimmed.isEmpty()) return
+
+        treasures[index] = target.copy(findNote = trimmed)
+        revision.value++
+    }
+
     override fun observeChanges(): Flow<Unit> = revision.map { Unit }
 
     private fun addSeed(point: GeoPoint, message: String, by: String, anonymous: Boolean) {

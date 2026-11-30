@@ -71,5 +71,38 @@ class CloudBaseTreasureRepository(
             .map { it.toDomain() }
             .filter { haversineMeters(it.point, point) <= radiusMeters }
 
+    override suspend fun listBuriedBy(userId: String): List<Treasure> =
+        api.listAll()
+            .map { it.toDomain() }
+            .filter { it.createdBy == userId }
+            .sortedByDescending { it.createdAt }
+
+    override suspend fun listFoundBy(userId: String): List<Treasure> =
+        api.listAll()
+            .map { it.toDomain() }
+            .filter { it.foundBy == userId }
+            .sortedByDescending { it.foundAt ?: 0L }
+
+    override suspend fun listBySpot(spotKey: String): List<Treasure> =
+        api.listAll()
+            .map { it.toDomain() }
+            .filter { it.spotKey == spotKey }
+            .sortedBy { it.createdAt }
+
+    /**
+     * 服务端无法校验"只有找到者能留言"（PATCH 条件里带不了业务身份），
+     * 所以先本地读一次确认归属，再写。
+     */
+    override suspend fun addFindNote(id: String, note: String) {
+        val trimmed = note.trim()
+        if (trimmed.isEmpty()) return
+
+        val row = api.getById(id) ?: return
+        if (row.foundBy == null || row.foundBy != currentUserId()) return
+
+        api.updateFindNote(id, trimmed)
+        changes.value++
+    }
+
     override fun observeChanges(): Flow<Unit> = changes.map { Unit }
 }

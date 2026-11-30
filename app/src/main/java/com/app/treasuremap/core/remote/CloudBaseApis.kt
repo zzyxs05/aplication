@@ -135,6 +135,20 @@ class TreasureApi(
         )
     }
 
+    /**
+     * 写入找到者的留言。
+     *
+     * extra 存整段 JSON，所以先读出来合进 findNote 再整体写回，避免覆盖掉别的键。
+     */
+    suspend fun updateFindNote(id: String, note: String) {
+        val row = getById(id) ?: return
+        client.raw(
+            method = "PATCH",
+            path = "/v1/rdb/rest/treasures?id=eq.$id",
+            jsonBody = gson.toJson(mapOf("extra" to mergeFindNote(row.extra, note))),
+        )
+    }
+
     private fun parseRows(text: String?): List<TreasureRow> {
         if (text.isNullOrBlank()) return emptyList()
         return runCatching { gson.fromJson<List<TreasureRow>>(text, rowListType) }

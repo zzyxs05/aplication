@@ -4,6 +4,10 @@ import android.net.Uri
 import com.app.treasuremap.contract.ImageStore
 import com.app.treasuremap.contract.LocationProvider
 import com.app.treasuremap.contract.model.GeoPoint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 
 /**
  * 假定位：始终返回同一个坐标。
@@ -19,6 +23,17 @@ class FakeLocationProvider(
     override fun hasPermission(): Boolean = granted
 
     override suspend fun currentLocation(): GeoPoint? = if (granted) defaultPoint else null
+
+    /** 原地不动地反复上报同一个点，配合界面调试"接近提醒"的阈值分支 */
+    override fun locationUpdates(intervalMs: Long): Flow<GeoPoint> {
+        if (!granted) return emptyFlow()
+        return flow {
+            while (true) {
+                emit(defaultPoint)
+                delay(intervalMs.coerceAtLeast(500L))
+            }
+        }
+    }
 }
 
 /** 假图片：不调相机，直接返回 fake:// 占位引用（无法真正渲染） */
