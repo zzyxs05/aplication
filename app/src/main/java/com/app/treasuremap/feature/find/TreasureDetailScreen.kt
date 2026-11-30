@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.treasuremap.contract.AppDependencies
@@ -38,28 +41,54 @@ import com.app.treasuremap.contract.model.TreasureStatus
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
+/** 找到后留言的字数上限 */
+private const val FIND_NOTE_MAX_LENGTH = 60
+
 /**
  * 宝藏详情页：展示大图、完整留言、距离与埋藏者，提供"我已找到"流程。
  *
- * 找到后二选一：带原宝藏坐标"再埋一个"，或标记后直接返回列表。
- * FOUND 状态下不可再次标记。
+ * 找到之后依次是：确认找到 → 给下一位寻宝人留一句话 → 是否再埋一个。
+ * 留言写进 treasures.extra，同一 spotKey 下的留言汇总成本地点的「到此一游」墙。
  */
 @Composable
 fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
     val scope = rememberCoroutineScope()
+
     var treasure by remember(treasureId) { mutableStateOf<Treasure?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember(treasureId) { mutableStateOf(false) }
     var distance by remember { mutableStateOf<Double?>(null) }
+    var me by remember { mutableStateOf<String?>(null) }
+    var spotNotes by remember { mutableStateOf<List<Treasure>>(emptyList()) }
+
     var showFoundDialog by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
 
+    var noteDialog by remember { mutableStateOf(false) }
+    var noteDraft by remember { mutableStateOf("") }
+    var savingNote by remember { mutableStateOf(false) }
+
+    /** 留言是"刚找到"流程的一部分时，写完 / 跳过后才继续问是否再埋 */
+    var noteAfterFound by remember { mutableStateOf(false) }
+    var askRebury by remember { mutableStateOf(false) }
+
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshNotes(spotKey: String) {
+        spotNotes = runCatching { deps.treasureRepository.listBySpot(spotKey) }
+            .getOrDefault(emptyList())
+            .filter { !it.findNote.isNullOrBlank() }
+            .sortedByDescending { it.foundAt ?: 0L }
+    }
+
     LaunchedEffect(treasureId) {
+        me = runCatching { deps.userRepository.currentUser() }.getOrNull()
         val t = runCatching { deps.treasureRepository.getById(treasureId) }.getOrNull()
         treasure = t
         loaded = true
         if (t != null) {
             val p = runCatching { deps.locationProvider.currentLocation() }.getOrNull()
             distance = p?.let { haversineMeters(it, t.point) }
+            refreshNotes(t.spotKey)
         }
     }
 
@@ -173,28 +202,60 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                         if (t.status == TreasureStatus.FOUND) "已找到" else "等待发现",
                     )
                     if (t.foundBy != null) {
-                        InfoRow("🙋 找到者", t.foundBy)
+                        InfoRow("🙋 找到者", t.foundBy.orEmpty())
                     }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-            Button(
-                enabled = t.status == TreasureStatus.AVAILABLE && !marking,
-                onClick = { showFoundDialog = true },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Text(
-                    text = when {
-                        marking -> "标记中…"
-                        t.status == TreasureStatus.FOUND -> "已被找到"
-                        else -> "✅ 我已找到"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            if (spotNotes.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                NoteWall(notes = spotNotes)
             }
+
+            Spacer(Modifier.height(24.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { deps.navigator.toProximity(t.id) },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) { Text("🧭 寻宝指引") }
+                Spacer(Modifier.width(10.dp))
+                Button(
+                    enabled = t.status == TreasureStatus.AVAILABLE && !marking,
+                    onClick = { showFoundDialog = true },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(
+                        text = when {
+                            marking -> "标记中…"
+                            t.status == TreasureStatus.FOUND -> "已被找到"
+                            else -> "✅ 我已找到"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (t.status == TreasureStatus.FOUND &&
+                me != null &&
+                t.foundBy == me &&
+                t.findNote.isNullOrBlank()
+            ) {
+                TextButton(
+                    onClick = {
+                        // 保留上一次的草稿：网络失败后重新打开还能接着写
+                        noteAfterFound = false
+                        noteDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("✍️ 补一句「到此一游」") }
+            }
+
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -203,30 +264,175 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
         AlertDialog(
             onDismissRequest = { showFoundDialog = false },
             title = { Text("确认找到这个宝藏？") },
-            text = {
-                Text("标记后会把它从附近列表沉底。可以带走它的坐标去同一个地点再埋一个。")
-            },
+            text = { Text("标记后会把它从附近列表沉底，并给埋下它的人发一条消息。") },
             confirmButton = {
                 TextButton(onClick = {
                     showFoundDialog = false
+                    noteAfterFound = true
                     scope.launch {
                         marking = true
                         runCatching { deps.treasureRepository.markFound(t.id) }
-                        deps.navigator.toBury(t.point)
+                        val fresh = runCatching { deps.treasureRepository.getById(t.id) }.getOrNull()
+                        marking = false
+                        if (fresh != null) {
+                            treasure = fresh
+                            refreshNotes(fresh.spotKey)
+                        }
+                        when {
+                            me == null -> errorMessage = "登录状态已失效，请重新登录后再试"
+                            fresh == null -> errorMessage = "标记失败，请检查网络后重试"
+                            fresh.foundBy == null -> errorMessage = "标记没生效，请稍后再试"
+                            fresh.foundBy == me -> {
+                                noteDraft = ""
+                                noteDialog = true
+                            }
+                            else -> errorMessage = "慢了一步，这个宝藏已经被 ${fresh.foundBy} 找到了"
+                        }
                     }
+                }) { Text("确认找到") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFoundDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (noteDialog) {
+        AlertDialog(
+            // 返回键 / 点外部等同于"跳过"；草稿不清，之后还能从详情页补写
+            onDismissRequest = {
+                noteDialog = false
+                if (noteAfterFound) askRebury = true
+            },
+            title = { Text("🎉 找到了！") },
+            text = {
+                Column {
+                    Text(
+                        text = "给下一位寻宝人留一句话，它会留在这个地点的「到此一游」墙上。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(FIND_NOTE_MAX_LENGTH) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("写点什么…") },
+                        minLines = 2,
+                        supportingText = { Text("${noteDraft.length}/$FIND_NOTE_MAX_LENGTH") },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !savingNote && noteDraft.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            savingNote = true
+                            val ok = runCatching {
+                                deps.treasureRepository.addFindNote(t.id, noteDraft.trim())
+                            }.isSuccess
+                            savingNote = false
+                            noteDialog = false
+                            if (!ok) {
+                                // 保存失败就不接着弹"再埋一个"，否则两个对话框会叠在一起
+                                errorMessage = "留言没保存上，可以稍后在详情页补一句"
+                            } else if (noteAfterFound) {
+                                askRebury = true
+                            }
+
+                            runCatching { deps.treasureRepository.getById(t.id) }.getOrNull()?.let {
+                                treasure = it
+                                refreshNotes(it.spotKey)
+                            }
+                        }
+                    },
+                ) { Text(if (savingNote) "保存中…" else "留下") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    noteDialog = false
+                    if (noteAfterFound) askRebury = true
+                }) { Text("跳过") }
+            },
+        )
+    }
+
+    if (askRebury) {
+        AlertDialog(
+            onDismissRequest = { askRebury = false },
+            title = { Text("要再埋一个吗？") },
+            text = { Text("可以在同一个地点埋下新的宝藏，它会是该地点的第 ${t.ordinalInSpot + 1} 次。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askRebury = false
+                    deps.navigator.toBury(t.point)
                 }) { Text("再埋一个") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    showFoundDialog = false
-                    scope.launch {
-                        marking = true
-                        runCatching { deps.treasureRepository.markFound(t.id) }
-                        deps.navigator.back()
-                    }
-                }) { Text("直接离开") }
+                    askRebury = false
+                    deps.navigator.back()
+                }) { Text("离开") }
             },
         )
+    }
+
+    val message = errorMessage
+    if (message != null) {
+        AlertDialog(
+            onDismissRequest = { errorMessage = null },
+            title = { Text("没成功") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { errorMessage = null }) { Text("好") }
+            },
+        )
+    }
+}
+
+/** 本地点的"到此一游"墙：这一地点各位找到者留下的留言 */
+@Composable
+private fun NoteWall(notes: List<Treasure>) {
+    Text(
+        text = "🏷 到此一游",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "这个地点的寻宝留言",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(10.dp))
+
+    notes.forEach { note ->
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "🙋 ${note.foundBy.orEmpty()}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = formatTime(note.foundAt ?: 0L),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(text = note.findNote.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
 }
 
