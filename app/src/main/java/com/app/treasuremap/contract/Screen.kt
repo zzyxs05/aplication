@@ -25,4 +25,10 @@ sealed interface Screen {
 
     /** 消息中心 */
     data object Notify : Screen
+
+    /** 寻宝指引：罗盘箭头 + 接近提醒 */
+    data class Proximity(val treasureId: String) : Screen
+
+    /** 我的足迹：我埋过的、我找到的 */
+    data object Footprint : Screen
 }

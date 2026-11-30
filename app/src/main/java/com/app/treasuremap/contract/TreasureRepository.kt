@@ -30,6 +30,22 @@ interface TreasureRepository {
     /** 半径内已有的宝藏，供埋藏前"是同一个地方吗？"确认弹窗使用 */
     suspend fun findNearby(point: GeoPoint, radiusMeters: Double): List<Treasure>
 
+    /** 我埋过的宝藏，按埋藏时间倒序 */
+    suspend fun listBuriedBy(userId: String): List<Treasure>
+
+    /** 我找到的宝藏，按找到时间倒序 */
+    suspend fun listFoundBy(userId: String): List<Treasure>
+
+    /** 同一地点（同一个 spotKey）的全部宝藏，按埋藏时间升序 */
+    suspend fun listBySpot(spotKey: String): List<Treasure>
+
+    /**
+     * 找到后留言。
+     *
+     * 只有该宝藏的找到者能写；重复调用覆盖上一条。空白内容视为未填写，直接忽略。
+     */
+    suspend fun addFindNote(id: String, note: String)
+
     /** 数据变化流，供列表自动刷新。埋藏 / 找到后应触发一次 */
     fun observeChanges(): Flow<Unit>
 }

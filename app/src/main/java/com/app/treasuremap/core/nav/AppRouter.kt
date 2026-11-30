@@ -47,6 +47,10 @@ class AppNavigatorImpl(private val router: AppRouter) : AppNavigator {
 
     override fun toNotifyList() = router.push(Screen.Notify)
 
+    override fun toProximity(treasureId: String) = router.push(Screen.Proximity(treasureId))
+
+    override fun toFootprint() = router.push(Screen.Footprint)
+
     override fun back() {
         router.pop()
     }

@@ -31,6 +31,8 @@ data class Treasure(
     val foundBy: String? = null,
     /** 找到时间；null = 未找到 */
     val foundAt: Long? = null,
+    /** 找到者留下的"到此一游"留言；null = 没留 */
+    val findNote: String? = null,
 ) {
     /** 由 foundBy 推导，不单独存储 */
     val status: TreasureStatus

@@ -2,6 +2,7 @@ package com.app.treasuremap.contract
 
 import android.net.Uri
 import com.app.treasuremap.contract.model.GeoPoint
+import kotlinx.coroutines.flow.Flow
 
 /** 定位能力 */
 interface LocationProvider {
@@ -10,6 +11,16 @@ interface LocationProvider {
 
     /** 返回 null 表示获取失败（未授权 / 不可用 / 超时），调用方需自行降级 */
     suspend fun currentLocation(): GeoPoint?
+
+    /**
+     * 持续定位流，供"走到附近"这类跟随用户移动的功能使用。
+     *
+     * 无权限、或定位客户端起不来时流直接结束（不发任何元素），调用方据此降级；
+     * 单次定位失败只跳过一次，流本身继续。收集协程取消即停止定位并释放资源。
+     *
+     * @param intervalMs 定位回调间隔，实现方允许取比它更长的实际间隔
+     */
+    fun locationUpdates(intervalMs: Long = 2000L): Flow<GeoPoint>
 }
 
 /**

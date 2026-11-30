@@ -26,5 +26,10 @@ interface AppNavigator {
 
     fun toNotifyList()
 
+    /** 寻宝指引：对着某个宝藏给出方向与距离 */
+    fun toProximity(treasureId: String)
+
+    fun toFootprint()
+
     fun back()
 }
