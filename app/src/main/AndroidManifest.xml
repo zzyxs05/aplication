@@ -51,6 +51,9 @@
             </intent-filter>
         </activity>
 
+        <!-- 高德定位 SDK 的定位服务，缺失会导致 APSService not found 与定位失败 -->
+        <service android:name="com.amap.api.location.APSService" />
+
         <!-- 拍照输出的临时文件共享给相机 App -->
         <provider
             android:name="androidx.core.content.FileProvider"
