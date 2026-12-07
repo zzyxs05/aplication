@@ -70,6 +70,7 @@ class FakeTreasureRepository : TreasureRepository {
             createdAt = System.currentTimeMillis(),
             createdBy = currentUserId,
             anonymous = input.anonymous,
+            clue = input.clue?.trim()?.takeIf { it.isNotEmpty() },
         )
         treasures += treasure
         revision.value++

@@ -207,7 +207,7 @@ private fun BuryForm(
                     text = if (initialPoint != null) {
                         "沿用原宝藏坐标，仍是同一个地点的下一次埋藏"
                     } else {
-                        "留下定位、一张照片和一句话"
+                        "留下定位和一张照片，还能给下一位藏一句线索"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -229,6 +229,9 @@ private fun BuryForm(
 
             Spacer(Modifier.height(24.dp))
             MessageSection(state, vm)
+
+            Spacer(Modifier.height(24.dp))
+            ClueSection(state, vm)
 
             Spacer(Modifier.height(24.dp))
             AnonymousSection(state, vm)
@@ -362,6 +365,29 @@ private fun MessageSection(state: BuryUiState, vm: BuryViewModel) {
         minLines = 3,
         supportingText = {
             Text("${state.message.length}/$MESSAGE_MAX_LENGTH")
+        },
+    )
+}
+
+/**
+ * 可选：给下一位藏一句线索。
+ *
+ * 填了就随这次埋藏一起入库，别人找到这条宝藏后才会看到内容，
+ * 用来指引同一地点接龙链的下一环；不填就是普通的单点宝藏。
+ */
+@Composable
+private fun ClueSection(state: BuryUiState, vm: BuryViewModel) {
+    SectionTitle(text = "可选：给下一位藏一句线索")
+
+    OutlinedTextField(
+        value = state.clue,
+        onValueChange = vm::onClueChange,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        label = { Text("下一条宝藏大概在哪？") },
+        placeholder = { Text("例：回到图书馆门口，往东数第三棵树") },
+        minLines = 2,
+        supportingText = {
+            Text("${state.clue.length}/$CLUE_MAX_LENGTH · 填了才算接龙，别人找到这条后才看得到")
         },
     )
 }

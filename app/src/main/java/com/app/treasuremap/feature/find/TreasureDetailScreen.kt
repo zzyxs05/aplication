@@ -504,7 +504,8 @@ private fun InfoRow(label: String, value: String) {
 
 /**
  * 寻宝接龙：同一点位的多次埋藏串成一条链。
- * 上一环被找到之后，下一环的位置才解锁；线索取自上一环留下的留言。
+ * 上一环被找到之后，下一环的位置才解锁；线索是埋藏者当时可选留下的那句话，
+ * 存在本条宝藏里，本条被找到之后才解开。
  */
 @Composable
 private fun ChainSection(
@@ -552,9 +553,9 @@ private fun ChainSection(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = when {
-                        previous.treasure.foundBy == null -> "🔒 上一环还没被找到，线索还没解开"
-                        current.clue.isNullOrBlank() -> "🧩 上一环没有留下文字，只能靠现场找"
-                        else -> "🧩 线索：${current.clue}"
+                        previous.sealedClue -> "🔒 上一环里藏着线索，找到它才会解开"
+                        previous.clue != null -> "🧩 上一环的线索：${previous.clue}"
+                        else -> "🧩 上一环没有藏线索，只能靠现场找"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -589,12 +590,22 @@ private fun ChainSection(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
+                    text = when {
+                        current.clue != null -> "🧩 本条藏给下一位的线索：${current.clue}"
+                        current.sealedClue -> "🔒 本条里藏着线索，找到之后才会解开"
+                        else -> "本条没有藏线索，下一处只能靠现场找"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
                     text = if (next.unlocked) {
                         "这一环已经解开，可以顺着去找下一处了"
                     } else {
                         "🔒 找到本条之后才会解锁下一环的位置"
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
                 TextButton(

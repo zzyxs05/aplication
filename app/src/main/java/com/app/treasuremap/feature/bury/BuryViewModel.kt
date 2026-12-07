@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 /** 留言字数上限 */
 const val MESSAGE_MAX_LENGTH = 140
 
+/** 线索字数上限，比留言短：线索是提示，不该写成整段攻略 */
+const val CLUE_MAX_LENGTH = 60
+
 /**
  * 该半径内已有点时先弹确认框，把"是不是同一个地点"的判断交给用户。
  *
@@ -48,6 +51,8 @@ data class BuryUiState(
     val photoRef: String? = null,
     val pickingPhoto: Boolean = false,
     val message: String = "",
+    /** 可选：留给下一位的线索，空串 = 不藏线索 */
+    val clue: String = "",
     val anonymous: Boolean = false,
     /** 打开选点地图时的初始视野中心；为空表示还没有任何可用坐标 */
     val mapCenter: GeoPoint? = null,
@@ -157,6 +162,10 @@ class BuryViewModel(
         _state.update { it.copy(message = value.take(MESSAGE_MAX_LENGTH)) }
     }
 
+    fun onClueChange(value: String) {
+        _state.update { it.copy(clue = value.take(CLUE_MAX_LENGTH)) }
+    }
+
     fun onAnonymousChange(value: Boolean) {
         _state.update { it.copy(anonymous = value) }
     }
@@ -228,6 +237,7 @@ class BuryViewModel(
                     message = snapshot.message.trim(),
                     photoRef = photoUrl,
                     anonymous = snapshot.anonymous,
+                    clue = snapshot.clue.trim().takeIf { it.isNotEmpty() },
                 )
             )
         }.getOrNull()

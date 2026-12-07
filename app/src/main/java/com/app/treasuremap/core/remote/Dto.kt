@@ -36,20 +36,32 @@ data class TreasureRow(
  */
 private const val EXTRA_FIND_NOTE = "findNote"
 
+/** 埋藏者留给下一位的线索，同样塞进 extra，不新增列 */
+private const val EXTRA_CLUE = "clue"
+
 private val dtoGson = Gson()
 
-private fun noteFromExtra(extra: String?): String? = runCatching {
-    dtoGson.fromJson(extra, JsonObject::class.java)
-        ?.get(EXTRA_FIND_NOTE)
-        ?.takeIf { !it.isJsonNull }
-        ?.asString
-}.getOrNull()?.takeIf { it.isNotBlank() }
+private fun JsonObject.stringOrNull(key: String): String? =
+    get(key)?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
 
-/** 只写 findNote 一个键；要保留 extra 里的其它键请用 [mergeFindNote] */
-private fun extraWithNote(note: String?): String? =
-    note?.takeIf { it.isNotBlank() }?.let {
-        dtoGson.toJson(JsonObject().apply { addProperty(EXTRA_FIND_NOTE, it) })
-    }
+private fun extraField(extra: String?, key: String): String? = runCatching {
+    dtoGson.fromJson(extra, JsonObject::class.java)?.stringOrNull(key)
+}.getOrNull()
+
+private fun noteFromExtra(extra: String?): String? = extraField(extra, EXTRA_FIND_NOTE)
+
+private fun clueFromExtra(extra: String?): String? = extraField(extra, EXTRA_CLUE)
+
+/** 把 findNote 与 clue 一起写进 extra；两个都空就不写 extra */
+private fun extraWith(findNote: String?, clue: String?): String? {
+    val note = findNote?.takeIf { it.isNotBlank() }
+    val hint = clue?.takeIf { it.isNotBlank() }
+    if (note == null && hint == null) return null
+    return dtoGson.toJson(JsonObject().apply {
+        note?.let { addProperty(EXTRA_FIND_NOTE, it) }
+        hint?.let { addProperty(EXTRA_CLUE, it) }
+    })
+}
 
 /** 在已有 extra 上追加 / 覆盖 findNote，保留其它键 */
 internal fun mergeFindNote(existing: String?, note: String): String {
@@ -72,6 +84,7 @@ fun TreasureRow.toDomain(): Treasure = Treasure(
     foundBy = foundBy,
     foundAt = foundAt,
     findNote = noteFromExtra(extra),
+    clue = clueFromExtra(extra),
 )
 
 fun Treasure.toRow(): TreasureRow = TreasureRow(
@@ -88,5 +101,5 @@ fun Treasure.toRow(): TreasureRow = TreasureRow(
     foundBy = foundBy,
     foundAt = foundAt,
     readAt = null,
-    extra = extraWithNote(findNote),
+    extra = extraWith(findNote, clue),
 )

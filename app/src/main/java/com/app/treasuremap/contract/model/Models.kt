@@ -33,6 +33,11 @@ data class Treasure(
     val foundAt: Long? = null,
     /** 找到者留下的"到此一游"留言；null = 没留 */
     val findNote: String? = null,
+    /**
+     * 埋藏者给下一位留的线索，埋的时候可选填；null = 没藏。
+     * 内容只在本条被找到之后才对外可见，用来指引接龙链的下一环。
+     */
+    val clue: String? = null,
 ) {
     /** 由 foundBy 推导，不单独存储 */
     val status: TreasureStatus
@@ -57,6 +62,8 @@ data class BuryInput(
     val message: String,
     val photoRef: String,
     val anonymous: Boolean,
+    /** 可选：给下一位留下的线索；null / 空白 = 不藏线索 */
+    val clue: String? = null,
 )
 
 /** 消息中心一条：我埋的宝藏被谁挖了 */

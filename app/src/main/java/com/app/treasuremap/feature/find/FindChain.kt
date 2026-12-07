@@ -6,8 +6,8 @@ import com.app.treasuremap.contract.model.Treasure
  * 寻宝接龙：同一个地点（同一 spotKey）的多次埋藏按先后串成一条链，
  * 第 n 环要等第 n-1 环被找到之后才解锁。
  *
- * 数据侧不新增字段：链的顺序直接用既有的 spotKey + ordinalInSpot 表达，
- * 线索取上一环的留言（埋藏者写下的那句话），所以契约不用动。
+ * 链的顺序用既有的 spotKey + ordinalInSpot 表达；线索是埋藏时可选填的
+ * [Treasure.clue]，属于本条宝藏，本条被找到之后才对下一位可见。
  */
 internal data class ChainLink(
     /** 环上的这条宝藏 */
@@ -18,8 +18,10 @@ internal data class ChainLink(
     val total: Int,
     /** 是否已解锁：首环天然解锁，其后每环要求上一环已被找到 */
     val unlocked: Boolean,
-    /** 线索 = 上一环的留言；首环或尚未解锁时为 null */
+    /** 本条藏给下一位的线索；本条尚未被找到时为 null（内容保密） */
     val clue: String?,
+    /** 本条藏了线索但还没被找到：只能提示"里面藏着线索"，不给内容 */
+    val sealedClue: Boolean,
 )
 
 /**
@@ -35,14 +37,16 @@ internal fun buildChain(spotTreasures: List<Treasure>): List<ChainLink> {
     var previousFound = true
     return ordered.mapIndexed { index, item ->
         val unlocked = index == 0 || previousFound
-        val clue = if (index > 0 && unlocked) ordered[index - 1].message else null
-        previousFound = item.foundBy != null
+        val rawClue = item.clue?.takeIf { it.isNotBlank() }
+        val found = item.foundBy != null
+        previousFound = found
         ChainLink(
             treasure = item,
             ring = index + 1,
             total = total,
             unlocked = unlocked,
-            clue = clue,
+            clue = rawClue?.takeIf { found },
+            sealedClue = rawClue != null && !found,
         )
     }
 }

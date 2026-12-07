@@ -54,6 +54,7 @@ class CloudBaseTreasureRepository(
             createdAt = System.currentTimeMillis(),
             createdBy = currentUserId() ?: "unknown",
             anonymous = input.anonymous,
+            clue = input.clue?.trim()?.takeIf { it.isNotEmpty() },
         )
 
         api.insert(treasure.toRow())
