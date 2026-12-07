@@ -140,21 +140,41 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (t.status == TreasureStatus.FOUND) "已被找到" else "还等着你来发现",
+                    text = when {
+                        t.status == TreasureStatus.FOUND -> "已被找到"
+                        isRareTreasure(t) -> "💎 稀有 · 已沉睡 ${daysSince(t)} 天"
+                        else -> "还等着你来发现"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (t.ordinalInSpot > 1) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = "第 ${t.ordinalInSpot} 次",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isRareTreasure(t)) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = "💎 稀有",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (t.ordinalInSpot > 1) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = "第 ${t.ordinalInSpot} 次",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                 }
             }
         }
@@ -199,11 +219,31 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                     InfoRow("📅 埋藏时间", formatTime(t.createdAt))
                     InfoRow(
                         "🏁 状态",
-                        if (t.status == TreasureStatus.FOUND) "已找到" else "等待发现",
+                        when {
+                            t.status == TreasureStatus.FOUND -> "已找到"
+                            isRareTreasure(t) -> "稀有 · 沉睡 ${daysSince(t)} 天"
+                            else -> "等待发现"
+                        },
                     )
-                    if (t.foundBy != null) {
-                        InfoRow("🙋 找到者", t.foundBy.orEmpty())
+                    if (isFirstFinder(t)) {
+                        InfoRow("🏅 首发现", t.foundBy.orEmpty())
                     }
+                }
+            }
+
+            if (isRareTreasure(t)) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                ) {
+                    Text(
+                        text = "💎 这条宝藏已经沉睡 ${daysSince(t)} 天，还没人找到它。",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
                 }
             }
 
