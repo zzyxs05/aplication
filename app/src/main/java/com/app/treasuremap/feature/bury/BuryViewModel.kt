@@ -17,8 +17,15 @@ import kotlinx.coroutines.launch
 /** 留言字数上限 */
 const val MESSAGE_MAX_LENGTH = 140
 
+/** 一次埋藏最多几张图 */
+const val MAX_PHOTOS = 9
+
 /** 线索字数上限，比留言短：线索是提示，不该写成整段攻略 */
 const val CLUE_MAX_LENGTH = 60
+
+/** 宝藏名字长度限制（按字符数算） */
+const val NAME_MIN_LENGTH = 2
+const val NAME_MAX_LENGTH = 20
 
 /**
  * 该半径内已有点时先弹确认框，把"是不是同一个地点"的判断交给用户。
@@ -48,8 +55,10 @@ data class BuryUiState(
     val point: GeoPoint? = null,
     val pointSource: PointSource = PointSource.NONE,
     val locating: Boolean = false,
-    val photoRef: String? = null,
+    /** 已选图片引用，最多 MAX_PHOTOS 张 */
+    val photoRefs: List<String> = emptyList(),
     val pickingPhoto: Boolean = false,
+    val name: String = "",
     val message: String = "",
     /** 可选：留给下一位的线索，空串 = 不藏线索 */
     val clue: String = "",
@@ -61,8 +70,9 @@ data class BuryUiState(
     val submit: SubmitState = SubmitState.Idle,
 ) {
     val canSubmit: Boolean
-        get() = point != null && photoRef != null && message.isNotBlank() &&
-            submit != SubmitState.Submitting
+        get() = point != null && photoRefs.isNotEmpty() &&
+            name.trim().length >= NAME_MIN_LENGTH &&
+            message.isNotBlank() && submit != SubmitState.Submitting
 }
 
 /**
@@ -141,7 +151,7 @@ class BuryViewModel(
             _state.update { it.copy(pickingPhoto = true) }
             // 没有相机权限时 TakePicture 会抛 SecurityException，不让它冒到界面线程
             val ref = runCatching { deps.imageStore.captureFromCamera() }.getOrNull()
-            finishPhotoPick(ref)
+            finishPhotoPick(listOfNotNull(ref))
         }
     }
 
@@ -149,13 +159,25 @@ class BuryViewModel(
         if (_state.value.pickingPhoto) return
         viewModelScope.launch {
             _state.update { it.copy(pickingPhoto = true) }
-            val ref = runCatching { deps.imageStore.pickFromGallery() }.getOrNull()
-            finishPhotoPick(ref)
+            val refs = runCatching { deps.imageStore.pickFromGalleryMulti(MAX_PHOTOS) }
+                .getOrDefault(emptyList())
+            finishPhotoPick(refs)
+        }
+    }
+
+    /** 移除指定下标的图片 */
+    fun removePhoto(index: Int) {
+        _state.update { state ->
+            state.copy(photoRefs = state.photoRefs.filterIndexed { i, _ -> i != index })
         }
     }
 
     fun clearPhoto() {
-        _state.update { it.copy(photoRef = null) }
+        _state.update { it.copy(photoRefs = emptyList()) }
+    }
+
+    fun onNameChange(value: String) {
+        _state.update { it.copy(name = value.take(NAME_MAX_LENGTH)) }
     }
 
     fun onMessageChange(value: String) {
@@ -215,27 +237,34 @@ class BuryViewModel(
         }
     }
 
-    fun imageUri(): Uri? = _state.value.photoRef?.let { deps.imageStore.resolveUri(it) }
+    fun imageUri(index: Int): Uri? =
+        _state.value.photoRefs.getOrNull(index)?.let { deps.imageStore.resolveUri(it) }
 
     private suspend fun save(point: GeoPoint, snapshot: BuryUiState) {
-        val ref = snapshot.photoRef
-        if (ref == null) {
+        val refs = snapshot.photoRefs
+        if (refs.isEmpty()) {
             _state.update { it.copy(submit = SubmitState.Failed(PHOTO_REQUIRED_ERROR)) }
             return
         }
 
-        val photoUrl = runCatching { deps.imageStore.upload(ref) }.getOrNull()
-        if (photoUrl == null) {
-            _state.update { it.copy(submit = SubmitState.Failed(UPLOAD_FAILED_ERROR)) }
-            return
+        // 逐张上传；任何一张失败就整体失败，避免保存时出现"图少了一张"的宝藏
+        val uploaded = mutableListOf<String>()
+        for (ref in refs) {
+            val url = runCatching { deps.imageStore.upload(ref) }.getOrNull()
+            if (url == null) {
+                _state.update { it.copy(submit = SubmitState.Failed(UPLOAD_FAILED_ERROR)) }
+                return
+            }
+            uploaded += url
         }
 
         val id = runCatching {
             deps.treasureRepository.bury(
                 BuryInput(
                     point = point,
+                    name = snapshot.name.trim(),
                     message = snapshot.message.trim(),
-                    photoRef = photoUrl,
+                    photoUrls = uploaded,
                     anonymous = snapshot.anonymous,
                     clue = snapshot.clue.trim().takeIf { it.isNotEmpty() },
                 )
@@ -252,14 +281,18 @@ class BuryViewModel(
         _state.update { it.copy(submit = SubmitState.Success(ordinal)) }
     }
 
-    private fun finishPhotoPick(ref: String?) {
-        if (ref == null) {
+    private fun finishPhotoPick(refs: List<String>) {
+        if (refs.isEmpty()) {
             _state.update {
                 it.copy(pickingPhoto = false, submit = SubmitState.Failed(PICK_CANCELLED_ERROR))
             }
         } else {
             _state.update {
-                it.copy(photoRef = ref, pickingPhoto = false, submit = SubmitState.Idle)
+                it.copy(
+                    photoRefs = (it.photoRefs + refs).distinct().take(MAX_PHOTOS),
+                    pickingPhoto = false,
+                    submit = SubmitState.Idle,
+                )
             }
         }
     }
@@ -278,7 +311,8 @@ class BuryViewModel(
 
     private fun validate(s: BuryUiState): String? = when {
         s.point == null -> POINT_REQUIRED_ERROR
-        s.photoRef == null -> PHOTO_REQUIRED_ERROR
+        s.photoRefs.isEmpty() -> PHOTO_REQUIRED_ERROR
+        s.name.trim().length < NAME_MIN_LENGTH -> NAME_REQUIRED_ERROR
         s.message.isBlank() -> MESSAGE_REQUIRED_ERROR
         else -> null
     }
@@ -290,6 +324,7 @@ class BuryViewModel(
     companion object {
         const val POINT_REQUIRED_ERROR = "需要先确定埋藏地点"
         const val PHOTO_REQUIRED_ERROR = "需要一张照片"
+        const val NAME_REQUIRED_ERROR = "给宝藏起个名字吧（2~20 个字）"
         const val MESSAGE_REQUIRED_ERROR = "写一句留言吧"
         const val UPLOAD_FAILED_ERROR = "图片上传失败，请重试"
         const val SAVE_FAILED_ERROR = "保存失败，请检查网络后重试"

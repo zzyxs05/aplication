@@ -265,7 +265,7 @@ private fun FootprintCard(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 FootprintPhoto(
-                    photoRef = treasure.photoRef,
+                    photoRef = treasure.photoUrls.firstOrNull().orEmpty(),
                     deps = deps,
                     modifier = Modifier.fillMaxSize(),
                 )

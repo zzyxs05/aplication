@@ -1,4 +1,4 @@
-package com.app.treasuremap.feature.find
+package com.app.treasuremap.feature.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,6 @@ import java.util.Calendar
 
 /**
  * 成就墙：已解锁的亮起来并标出解锁日期，未解锁的置灰并显示达成条件。
- * 未登录时 unlocked 为空、userId 为空串，全部按未解锁展示。
  */
 @Composable
 internal fun AchievementDialog(

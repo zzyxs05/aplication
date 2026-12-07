@@ -31,11 +31,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.treasuremap.contract.AppDependencies
+import com.app.treasuremap.contract.model.GeoPoint
+import com.app.treasuremap.contract.model.LeaderboardEntry
+import com.app.treasuremap.core.amap.AmapView
 import com.app.treasuremap.ui.components.EmojiBadge
 import com.app.treasuremap.ui.components.SectionTitle
+import com.amap.api.maps.CameraUpdateFactory
+import com.amap.api.maps.model.LatLng
 
 /**
- * 首页：埋宝藏 / 找宝藏两个入口。
+ * 首页：埋宝藏 / 找宝藏两个入口 + 宝藏排行榜。
  * 消息与退出登录在「我的」页，这里不放。
  */
 @Composable
@@ -43,9 +48,21 @@ fun HomeScreen(deps: AppDependencies) {
 
     val nav = deps.navigator
     var userId by remember { mutableStateOf<String?>(null) }
+    var center by remember { mutableStateOf<GeoPoint?>(null) }
+    var boardKind by remember { mutableStateOf(BoardKind.FOUND) }
+    var foundBoard by remember { mutableStateOf<List<LeaderboardEntry>>(emptyList()) }
+    var buriedBoard by remember { mutableStateOf<List<LeaderboardEntry>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         userId = deps.userRepository.currentUser()
+        center = runCatching { deps.locationProvider.currentLocation() }.getOrNull()
+    }
+
+    LaunchedEffect(Unit) {
+        foundBoard = runCatching { deps.treasureRepository.foundLeaderboard(5) }
+            .getOrDefault(emptyList())
+        buriedBoard = runCatching { deps.treasureRepository.buriedLeaderboard(5) }
+            .getOrDefault(emptyList())
     }
 
     Column(
@@ -55,7 +72,7 @@ fun HomeScreen(deps: AppDependencies) {
             .padding(horizontal = 20.dp)
             .padding(top = 16.dp, bottom = 28.dp),
     ) {
-        HeroHeader(userId = userId)
+        HeroHeader(userId = userId, center = center)
 
         Spacer(Modifier.height(28.dp))
 
@@ -77,17 +94,99 @@ fun HomeScreen(deps: AppDependencies) {
             badgeColor = MaterialTheme.colorScheme.secondaryContainer,
             onClick = { nav.toFindList() },
         )
+
+        Spacer(Modifier.height(28.dp))
+        SectionTitle(text = "大家都在玩")
+        Spacer(Modifier.height(12.dp))
+
+        LeaderboardCard(
+            kind = boardKind,
+            onKindChange = { boardKind = it },
+            rows = if (boardKind == BoardKind.FOUND) foundBoard else buriedBoard,
+            me = userId,
+        )
     }
 }
 
-/** 顶部渐变头图：App 名 + 当前 ID */
+/**
+ * 顶部头图：拿到定位就显示实时地图，拿不到才回退为原来的渐变卡片。
+ * 地图版不在整张卡上盖滤镜，只在文字下方垫一小块半透明底，保证可读。
+ */
 @Composable
-private fun HeroHeader(userId: String?) {
+private fun HeroHeader(userId: String?, center: GeoPoint?) {
+    if (center == null) {
+        GradientHeader(userId = userId)
+        return
+    }
+
     val onHero = MaterialTheme.colorScheme.onPrimary
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(180.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.primary),
+    ) {
+        AmapView(
+            modifier = Modifier.fillMaxSize(),
+            onMapReady = { map ->
+                val loc = LatLng(center.lat, center.lng)
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(loc, 13f))
+                runCatching {
+                    map.addMarker(
+                        com.amap.api.maps.model.MarkerOptions()
+                            .position(loc)
+                            .title("我的位置"),
+                    )
+                }
+            },
+        )
+
+        // 文字垫底：只覆盖下半部分，地图上半部分保持原样
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.75f),
+                        )
+                    ),
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "🗺️ 藏宝图",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = onHero,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (userId != null) "ID · $userId" else "未登录",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = onHero,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 定位不可用时的降级头图：原来的渐变卡片 */
+@Composable
+private fun GradientHeader(userId: String?) {
+    val onHero = MaterialTheme.colorScheme.onPrimary
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
             .clip(MaterialTheme.shapes.extraLarge)
             .background(
                 Brush.linearGradient(
@@ -114,7 +213,7 @@ private fun HeroHeader(userId: String?) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = onHero.copy(alpha = 0.85f),
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))

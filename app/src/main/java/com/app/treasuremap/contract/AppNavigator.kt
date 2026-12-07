@@ -31,5 +31,7 @@ interface AppNavigator {
 
     fun toFootprint()
 
+    fun toSettings()
+
     fun back()
 }

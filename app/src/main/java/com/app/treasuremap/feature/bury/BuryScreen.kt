@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -225,6 +227,9 @@ private fun BuryForm(
             PointSection(state, vm, onLocate)
 
             Spacer(Modifier.height(24.dp))
+            NameSection(state, vm)
+
+            Spacer(Modifier.height(24.dp))
             PhotoSection(state, vm, onTakePhoto)
 
             Spacer(Modifier.height(24.dp))
@@ -307,8 +312,24 @@ private fun PointSection(state: BuryUiState, vm: BuryViewModel, onLocate: () -> 
 }
 
 @Composable
+private fun NameSection(state: BuryUiState, vm: BuryViewModel) {
+    SectionTitle(text = "宝藏名字")
+
+    OutlinedTextField(
+        value = state.name,
+        onValueChange = vm::onNameChange,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        label = { Text("给宝藏起个名字") },
+        singleLine = true,
+        supportingText = {
+            Text("${state.name.length}/$NAME_MAX_LENGTH")
+        },
+    )
+}
+
+@Composable
 private fun PhotoSection(state: BuryUiState, vm: BuryViewModel, onTakePhoto: () -> Unit) {
-    SectionTitle(text = "照片")
+    SectionTitle(text = "照片（最多 $MAX_PHOTOS 张）")
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -317,8 +338,7 @@ private fun PhotoSection(state: BuryUiState, vm: BuryViewModel, onTakePhoto: () 
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            val uri = state.photoRef?.let { vm.imageUri() }
-            if (uri == null) {
+            if (state.photoRefs.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(120.dp),
                     contentAlignment = Alignment.Center,
@@ -326,28 +346,45 @@ private fun PhotoSection(state: BuryUiState, vm: BuryViewModel, onTakePhoto: () 
                     Text(text = "🖼️", fontSize = 38.sp)
                 }
             } else {
-                PhotoPreview(uri = uri)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    itemsIndexed(state.photoRefs) { index, _ ->
+                        Box {
+                            vm.imageUri(index)?.let { PhotoPreview(uri = it, modifier = Modifier.width(140.dp)) }
+                            TextButton(
+                                onClick = { vm.removePhoto(index) },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            ) { Text("✕") }
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    enabled = !state.pickingPhoto,
+                    enabled = !state.pickingPhoto && state.photoRefs.size < MAX_PHOTOS,
                     onClick = onTakePhoto,
                     modifier = Modifier.weight(1f),
                 ) { Text("📷 拍照") }
                 Spacer(Modifier.width(10.dp))
                 OutlinedButton(
-                    enabled = !state.pickingPhoto,
+                    enabled = !state.pickingPhoto && state.photoRefs.size < MAX_PHOTOS,
                     onClick = vm::pickPhoto,
                     modifier = Modifier.weight(1f),
                 ) { Text("🖼️ 相册") }
             }
 
-            if (state.photoRef != null) {
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = vm::clearPhoto) { Text("换一张（清除当前照片）") }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "已选 ${state.photoRefs.size}/$MAX_PHOTOS 张",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.photoRefs.isNotEmpty()) {
+                TextButton(onClick = vm::clearPhoto) { Text("清空全部") }
             }
         }
     }

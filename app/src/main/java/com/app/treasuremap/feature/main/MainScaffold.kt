@@ -1,5 +1,6 @@
 package com.app.treasuremap.feature.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,10 @@ fun MainScaffold(
     tab: MainTab,
     onTabChange: (MainTab) -> Unit,
 ) {
+    BackHandler(enabled = tab != MainTab.HOME) {
+        onTabChange(MainTab.HOME)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {

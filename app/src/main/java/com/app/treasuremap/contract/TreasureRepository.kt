@@ -2,6 +2,7 @@ package com.app.treasuremap.contract
 
 import com.app.treasuremap.contract.model.BuryInput
 import com.app.treasuremap.contract.model.GeoPoint
+import com.app.treasuremap.contract.model.LeaderboardEntry
 import com.app.treasuremap.contract.model.Treasure
 import com.app.treasuremap.contract.model.TreasureListItem
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,12 @@ interface TreasureRepository {
      * 只有该宝藏的找到者能写；重复调用覆盖上一条。空白内容视为未填写，直接忽略。
      */
     suspend fun addFindNote(id: String, note: String)
+
+    /** 找到榜：按找到者聚合，返回前 limit 名；并列时按 userId 字典序 */
+    suspend fun foundLeaderboard(limit: Int = 10): List<LeaderboardEntry>
+
+    /** 埋藏榜：按埋藏者聚合，返回前 limit 名；并列时按 userId 字典序 */
+    suspend fun buriedLeaderboard(limit: Int = 10): List<LeaderboardEntry>
 
     /** 数据变化流，供列表自动刷新。埋藏 / 找到后应触发一次 */
     fun observeChanges(): Flow<Unit>

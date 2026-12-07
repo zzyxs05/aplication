@@ -1,5 +1,6 @@
 package com.app.treasuremap.core.nav
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,11 +18,18 @@ import com.app.treasuremap.feature.guide.ProximityGuideScreen
 import com.app.treasuremap.feature.main.MainScaffold
 import com.app.treasuremap.feature.main.MainTab
 import com.app.treasuremap.feature.notify.NotifyScreen
+import com.app.treasuremap.feature.profile.SettingsScreen
 
 /** 按当前路由渲染对应页面 */
 @Composable
 fun AppNavHost(deps: AppDependencies, router: AppRouter) {
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    // 子页面（栈深 > 1）按返回键退回上一级；Home 时栈深为 1，handler 关闭，
+    // 系统返回交给 MainScaffold 的 tab 逻辑，首页 tab 则退回桌面。
+    BackHandler(enabled = router.canGoBack) {
+        router.pop()
+    }
 
     when (val screen = router.current) {
         Screen.Auth -> AuthScreen(deps)
@@ -37,5 +45,6 @@ fun AppNavHost(deps: AppDependencies, router: AppRouter) {
         Screen.Notify -> NotifyScreen(deps)
         is Screen.Proximity -> ProximityGuideScreen(deps, screen.treasureId)
         Screen.Footprint -> FootprintScreen(deps)
+        Screen.Settings -> SettingsScreen(deps)
     }
 }

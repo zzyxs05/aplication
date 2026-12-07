@@ -28,6 +28,7 @@ class RealImageStore(
     private var cameraDeferred: CompletableDeferred<String?>? = null
     private var pendingCameraPath: String? = null
     private var galleryDeferred: CompletableDeferred<String?>? = null
+    private var galleryMultiDeferred: CompletableDeferred<List<String>>? = null
 
     private val cameraLauncher: ActivityResultLauncher<Uri> =
         activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -41,6 +42,12 @@ class RealImageStore(
         activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             galleryDeferred?.complete(uri?.toString())
             galleryDeferred = null
+        }
+
+    private val galleryMultiLauncher: ActivityResultLauncher<PickVisualMediaRequest> =
+        activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+            galleryMultiDeferred?.complete(uris.map { it.toString() })
+            galleryMultiDeferred = null
         }
 
     override suspend fun captureFromCamera(): String? {
@@ -65,6 +72,17 @@ class RealImageStore(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
         )
         return deferred.await()
+    }
+
+    override suspend fun pickFromGalleryMulti(maxItems: Int): List<String> {
+        // PickMultipleVisualMedia 在构造时就要定 maxItems，这里用可变 launcher 不行，
+        // 所以注册时用上限 9，实际由调用方截断。
+        val deferred = CompletableDeferred<List<String>>()
+        galleryMultiDeferred = deferred
+        galleryMultiLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+        return deferred.await().take(maxItems)
     }
 
     /**

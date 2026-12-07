@@ -24,6 +24,7 @@ class CloudBaseNotifyRepository(
             .map { row ->
                 FindNotification(
                     treasureId = row.id,
+                    treasureName = row.name.orEmpty(),
                     treasureMessage = row.message,
                     finderId = row.foundBy.orEmpty(),
                     foundAt = row.foundAt ?: 0L,

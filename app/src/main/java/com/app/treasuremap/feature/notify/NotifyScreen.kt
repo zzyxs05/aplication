@@ -113,7 +113,11 @@ private fun NotificationCard(item: FindNotification) {
                 Text(text = "🔔", fontSize = 20.sp)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "你的宝藏被 ${item.finderId} 找到了",
+                    text = if (item.treasureName.isNotBlank()) {
+                        "你的宝藏《${item.treasureName}》被 ${item.finderId} 找到了"
+                    } else {
+                        "你的宝藏被 ${item.finderId} 找到了"
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )

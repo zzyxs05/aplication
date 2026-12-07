@@ -8,6 +8,7 @@ import com.app.treasuremap.contract.UserRepository
 import com.app.treasuremap.contract.model.BuryInput
 import com.app.treasuremap.contract.model.FindNotification
 import com.app.treasuremap.contract.model.GeoPoint
+import com.app.treasuremap.contract.model.LeaderboardEntry
 import com.app.treasuremap.contract.model.Treasure
 import com.app.treasuremap.contract.model.TreasureListItem
 import com.app.treasuremap.contract.model.TreasureStatus
@@ -34,11 +35,11 @@ class FakeTreasureRepository : TreasureRepository {
         if (treasures.isNotEmpty()) return
 
         val library = offsetMeters(center, 45.0, 30.0)
-        addSeed(library, "图书馆门口第三个石凳下面", "demo_user", anonymous = false)
-        addSeed(library, "还是那个石凳，藏在底下夹缝里", "alice", anonymous = true)
+        addSeed(library, "石凳下的宝藏", "图书馆门口第三个石凳下面", "demo_user", anonymous = false)
+        addSeed(library, "夹缝里的秘密", "还是那个石凳，藏在底下夹缝里", "alice", anonymous = true)
 
-        addSeed(offsetMeters(center, 130.0, 150.0), "操场看台背面有个小洞", "bob", anonymous = false)
-        addSeed(offsetMeters(center, 320.0, 260.0), "食堂二楼窗边的花盆里", "carol", anonymous = false)
+        addSeed(offsetMeters(center, 130.0, 150.0), "看台背后的小洞", "操场看台背面有个小洞", "bob", anonymous = false)
+        addSeed(offsetMeters(center, 320.0, 260.0), "花盆藏宝", "食堂二楼窗边的花盆里", "carol", anonymous = false)
 
         revision.value++
     }
@@ -65,8 +66,9 @@ class FakeTreasureRepository : TreasureRepository {
             point = input.point,
             spotKey = existing.firstOrNull()?.spotKey ?: "spot-${++spotCounter}",
             ordinalInSpot = existing.size + 1,
+            name = input.name,
             message = input.message,
-            photoRef = input.photoRef,
+            photoUrls = input.photoUrls,
             createdAt = System.currentTimeMillis(),
             createdBy = currentUserId,
             anonymous = input.anonymous,
@@ -112,23 +114,40 @@ class FakeTreasureRepository : TreasureRepository {
         revision.value++
     }
 
+    override suspend fun foundLeaderboard(limit: Int): List<LeaderboardEntry> =
+        treasures.filter { it.foundBy != null }
+            .groupingBy { it.foundBy!! }.eachCount()
+            .toLeaderboard(limit)
+
+    override suspend fun buriedLeaderboard(limit: Int): List<LeaderboardEntry> =
+        treasures.groupingBy { it.createdBy }.eachCount()
+            .toLeaderboard(limit)
+
     override fun observeChanges(): Flow<Unit> = revision.map { Unit }
 
-    private fun addSeed(point: GeoPoint, message: String, by: String, anonymous: Boolean) {
+    private fun addSeed(point: GeoPoint, name: String, message: String, by: String, anonymous: Boolean) {
         val existing = treasures.filter { haversineMeters(it.point, point) <= SAME_SPOT_RADIUS_M }
         treasures += Treasure(
             id = UUID.randomUUID().toString(),
             point = point,
             spotKey = existing.firstOrNull()?.spotKey ?: "spot-${++spotCounter}",
             ordinalInSpot = existing.size + 1,
+            name = name,
             message = message,
-            photoRef = "",
+            photoUrls = emptyList(),
             createdAt = System.currentTimeMillis() - (10 - treasures.size) * 60_000L,
             createdBy = by,
             anonymous = anonymous,
         )
     }
 }
+
+/** 计数降序、并列按 userId 字典序，取前 limit 名 */
+private fun Map<String, Int>.toLeaderboard(limit: Int): List<LeaderboardEntry> =
+    entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
+        .thenBy { it.key })
+        .take(limit)
+        .map { LeaderboardEntry(it.key, it.value) }
 
 /** 假用户体系：验证码固定为 companion 里的 FAKE_CODE，不真的发邮件 */
 class FakeUserRepository : UserRepository {
@@ -197,11 +216,13 @@ class FakeNotifyRepository : NotifyRepository {
         treasureMessage: String,
         finderId: String,
         foundAt: Long = System.currentTimeMillis(),
+        treasureName: String = "",
     ) {
         entries += Entry(
             ownerId,
             FindNotification(
                 treasureId = treasureId,
+                treasureName = treasureName,
                 treasureMessage = treasureMessage,
                 finderId = finderId,
                 foundAt = foundAt,

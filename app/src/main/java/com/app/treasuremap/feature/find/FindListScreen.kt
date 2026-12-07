@@ -60,24 +60,6 @@ fun FindListScreen(deps: AppDependencies) {
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
 
-    val achievementStore = remember { AchievementStore(context) }
-    var userId by remember { mutableStateOf<String?>(null) }
-    var unlocked by remember { mutableStateOf<Set<Achievement>>(emptySet()) }
-    var freshUnlock by remember { mutableStateOf<Achievement?>(null) }
-    var showAchievements by remember { mutableStateOf(false) }
-
-    /** 用当前账号的足迹重新推导成就，并把首次达成的记到本机 */
-    suspend fun refreshAchievements() {
-        val me = userId ?: runCatching { deps.userRepository.currentUser() }.getOrNull()
-        if (me == null) return
-        userId = me
-        val achieved = evaluateAchievements(loadFindHistory(deps, me))
-        unlocked = achieved.toSet()
-        achievementStore.record(me, achieved, System.currentTimeMillis())
-            .firstOrNull()
-            ?.let { freshUnlock = it }
-    }
-
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -110,14 +92,12 @@ fun FindListScreen(deps: AppDependencies) {
     }
 
     LaunchedEffect(Unit) {
-        refreshAchievements()
         deps.treasureRepository.observeChanges().collect {
             center?.let { c ->
                 items = runCatching {
                     deps.treasureRepository.listSortedByDistance(c)
                 }.getOrDefault(emptyList())
             }
-            refreshAchievements()
         }
     }
 
@@ -144,38 +124,7 @@ fun FindListScreen(deps: AppDependencies) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { showAchievements = true }) { Text("🏅 成就") }
             TextButton(onClick = { deps.navigator.toFindMap() }) { Text("🗺️ 地图") }
-        }
-
-        freshUnlock?.let { achievement ->
-            Surface(
-                onClick = {
-                    freshUnlock = null
-                    showAchievements = true
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "🎉", fontSize = 18.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "新成就解锁：${achievement.title}",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "查看",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
         }
 
         val message = error
@@ -232,15 +181,6 @@ fun FindListScreen(deps: AppDependencies) {
             }
         }
     }
-
-    if (showAchievements) {
-        AchievementDialog(
-            unlocked = unlocked,
-            store = achievementStore,
-            userId = userId.orEmpty(),
-            onDismiss = { showAchievements = false },
-        )
-    }
 }
 
 @Composable
@@ -296,19 +236,37 @@ private fun TreasureCard(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 TreasurePhoto(
-                    photoRef = treasure.photoRef,
+                    photoRef = treasure.photoUrls.firstOrNull().orEmpty(),
                     deps = deps,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = treasure.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (treasure.name.isNotBlank()) {
+                    Text(
+                        text = treasure.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = treasure.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = treasure.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

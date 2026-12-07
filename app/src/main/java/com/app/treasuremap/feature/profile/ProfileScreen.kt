@@ -14,44 +14,50 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.app.treasuremap.contract.AppDependencies
 import com.app.treasuremap.ui.components.SectionTitle
 import com.app.treasuremap.ui.components.SettingRow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 
-/** 「我的」页：身份卡片 + 消息入口 + 版本信息 + 退出登录 */
+/** 「我的」页：身份卡片 + 消息 / 足迹 / 成就 / 设置入口 */
 @Composable
 fun ProfileScreen(deps: AppDependencies) {
 
     val nav = deps.navigator
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var userId by remember { mutableStateOf<String?>(null) }
-    var confirmLogout by remember { mutableStateOf(false) }
+    val achievementStore = remember { AchievementStore(context) }
+    var unlocked by remember { mutableStateOf<Set<Achievement>>(emptySet()) }
+    var freshUnlock by remember { mutableStateOf<Achievement?>(null) }
+    var showAchievements by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        userId = deps.userRepository.currentUser()
+        val me = deps.userRepository.currentUser()
+        userId = me
+        if (me != null) {
+            val achieved = evaluateAchievements(loadFindHistory(deps, me))
+            unlocked = achieved.toSet()
+            achievementStore.record(me, achieved, System.currentTimeMillis())
+                .firstOrNull()
+                ?.let { freshUnlock = it }
+        }
     }
 
     val unreadFlow = remember(userId) {
@@ -60,96 +66,64 @@ fun ProfileScreen(deps: AppDependencies) {
     }
     val unread by unreadFlow.collectAsState(initial = 0)
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp, bottom = 28.dp),
+    ) {
+        IdentityCard(userId = userId)
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp),
-        ) {
-            IdentityCard(userId = userId)
+        Spacer(Modifier.height(26.dp))
+        SectionTitle(text = "账户")
+        Spacer(Modifier.height(10.dp))
 
-            Spacer(Modifier.height(26.dp))
-            SectionTitle(text = "账户")
-            Spacer(Modifier.height(10.dp))
+        SettingRow(
+            emoji = "🔔",
+            title = "我的消息",
+            subtitle = "我埋的宝藏被人找到时通知我",
+            trailing = if (unread > 0) "$unread 条未读" else null,
+            onClick = { nav.toNotifyList() },
+        )
 
-            SettingRow(
-                emoji = "🔔",
-                title = "我的消息",
-                subtitle = "我埋的宝藏被人找到时通知我",
-                trailing = if (unread > 0) "$unread 条未读" else null,
-                onClick = { nav.toNotifyList() },
-            )
+        Spacer(Modifier.height(10.dp))
+        SettingRow(
+            emoji = "👣",
+            title = "我的足迹",
+            subtitle = "我埋过的、我找到的，按时间回看",
+            onClick = { nav.toFootprint() },
+        )
 
-            Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
+        SettingRow(
+            emoji = "🏅",
+            title = "我的成就",
+            subtitle = "已解锁 ${unlocked.size} 项寻宝成就",
+            trailing = if (freshUnlock != null) "NEW" else null,
+            onClick = {
+                freshUnlock = null
+                showAchievements = true
+            },
+        )
 
-            SettingRow(
-                emoji = "👣",
-                title = "我的足迹",
-                subtitle = "我埋过的、我找到的，按时间回看",
-                onClick = { nav.toFootprint() },
-            )
-
-            Spacer(Modifier.height(26.dp))
-            SectionTitle(text = "关于")
-            Spacer(Modifier.height(10.dp))
-
-            SettingRow(
-                emoji = "📦",
-                title = "版本",
-                subtitle = "藏宝图 v1.0 · 课程作业",
-            )
-        }
-
-        // 退出登录固定在页面最底部
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 12.dp, bottom = 20.dp),
-        ) {
-            Button(
-                onClick = { confirmLogout = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                Text(
-                    text = "退出登录",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
+        Spacer(Modifier.height(26.dp))
+        SectionTitle(text = "通用")
+        Spacer(Modifier.height(10.dp))
+        SettingRow(
+            emoji = "⚙️",
+            title = "设置",
+            subtitle = "账号与关于",
+            onClick = { nav.toSettings() },
+        )
     }
 
-    if (confirmLogout) {
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            title = { Text("退出登录？") },
-            text = { Text("退出后需要重新用 ID 和密码登录。你的 ID 会留在本机，下次自动填上。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmLogout = false
-                        // logout 是 suspend 的（要清 token 并把客户端退回匿名身份）
-                        scope.launch {
-                            deps.userRepository.logout()
-                            nav.toAuth()
-                        }
-                    },
-                ) { Text("退出", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("取消") }
-            },
+    if (showAchievements) {
+        AchievementDialog(
+            unlocked = unlocked,
+            store = achievementStore,
+            userId = userId.orEmpty(),
+            onDismiss = { showAchievements = false },
         )
     }
 }

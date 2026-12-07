@@ -23,7 +23,11 @@ fun AmapView(
             MapView(context).apply {
                 onCreate(Bundle())
                 onResume()
-                map?.let(onMapReady)
+                map?.let { amap ->
+                    // 只用双指缩放，不显示 +/- 按钮
+                    amap.uiSettings.isZoomControlsEnabled = false
+                    onMapReady(amap)
+                }
             }
         },
         onRelease = { mapView ->

@@ -18,10 +18,12 @@ data class Treasure(
     val spotKey: String,
     /** 该地点的第 n 次埋藏，从 1 开始 */
     val ordinalInSpot: Int,
+    /** 宝藏名字；旧数据可能为空串 */
+    val name: String,
     /** 留言 */
     val message: String,
-    /** 图片引用（云端 URL）；空串 = 无图 */
-    val photoRef: String,
+    /** 图片引用列表（云端 URL）；空列表 = 无图。第一张兼容旧的 photo_url 列 */
+    val photoUrls: List<String> = emptyList(),
     val createdAt: Long,
     /** 埋藏者 ID */
     val createdBy: String,
@@ -50,6 +52,12 @@ data class Treasure(
 
 enum class TreasureStatus { AVAILABLE, FOUND }
 
+/** 排行榜一行：按用户聚合的埋藏数或找到数 */
+data class LeaderboardEntry(
+    val userId: String,
+    val count: Int,
+)
+
 /** 列表用：宝藏 + 距离，UI 直接消费 */
 data class TreasureListItem(
     val treasure: Treasure,
@@ -59,8 +67,10 @@ data class TreasureListItem(
 /** 埋藏入参 */
 data class BuryInput(
     val point: GeoPoint,
+    val name: String,
     val message: String,
-    val photoRef: String,
+    /** 已上传到云端的图片 URL，至少一张 */
+    val photoUrls: List<String>,
     val anonymous: Boolean,
     /** 可选：给下一位留下的线索；null / 空白 = 不藏线索 */
     val clue: String? = null,
@@ -69,6 +79,8 @@ data class BuryInput(
 /** 消息中心一条：我埋的宝藏被谁挖了 */
 data class FindNotification(
     val treasureId: String,
+    /** 宝藏名字；旧数据可能为空串 */
+    val treasureName: String,
     /** 留言摘要，直接展示用 */
     val treasureMessage: String,
     /** 挖到的人 */

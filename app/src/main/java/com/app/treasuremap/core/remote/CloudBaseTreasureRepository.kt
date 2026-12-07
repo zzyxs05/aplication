@@ -3,6 +3,7 @@ package com.app.treasuremap.core.remote
 import com.app.treasuremap.contract.TreasureRepository
 import com.app.treasuremap.contract.model.BuryInput
 import com.app.treasuremap.contract.model.GeoPoint
+import com.app.treasuremap.contract.model.LeaderboardEntry
 import com.app.treasuremap.contract.model.Treasure
 import com.app.treasuremap.contract.model.TreasureListItem
 import com.app.treasuremap.contract.model.TreasureStatus
@@ -49,8 +50,9 @@ class CloudBaseTreasureRepository(
             spotKey = sameSpot.firstOrNull()?.spotKey
                 ?: "spot-${UUID.randomUUID().toString().take(8)}",
             ordinalInSpot = sameSpot.size + 1,
+            name = input.name,
             message = input.message,
-            photoRef = input.photoRef,
+            photoUrls = input.photoUrls,
             createdAt = System.currentTimeMillis(),
             createdBy = currentUserId() ?: "unknown",
             anonymous = input.anonymous,
@@ -105,5 +107,23 @@ class CloudBaseTreasureRepository(
         changes.value++
     }
 
+    override suspend fun foundLeaderboard(limit: Int): List<LeaderboardEntry> =
+        api.listAll()
+            .mapNotNull { it.foundBy }
+            .groupingBy { it }.eachCount()
+            .toLeaderboard(limit)
+
+    override suspend fun buriedLeaderboard(limit: Int): List<LeaderboardEntry> =
+        api.listAll()
+            .groupingBy { it.createdBy }.eachCount()
+            .toLeaderboard(limit)
+
     override fun observeChanges(): Flow<Unit> = changes.map { Unit }
 }
+
+/** 计数降序、并列按 userId 字典序，取前 limit 名 */
+private fun Map<String, Int>.toLeaderboard(limit: Int): List<LeaderboardEntry> =
+    entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
+        .thenBy { it.key })
+        .take(limit)
+        .map { LeaderboardEntry(it.key, it.value) }

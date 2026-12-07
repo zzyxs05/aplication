@@ -36,6 +36,9 @@ interface ImageStore {
     /** 从相册选图，返回引用；用户取消返回 null */
     suspend fun pickFromGallery(): String?
 
+    /** 从相册一次选多张，返回引用；用户取消返回空列表 */
+    suspend fun pickFromGalleryMulti(maxItems: Int = 9): List<String> = listOfNotNull(pickFromGallery())
+
     /** 把引用转成可渲染的 Uri */
     fun resolveUri(ref: String): Uri
 

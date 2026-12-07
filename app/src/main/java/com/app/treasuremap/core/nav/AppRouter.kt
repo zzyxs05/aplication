@@ -51,6 +51,8 @@ class AppNavigatorImpl(private val router: AppRouter) : AppNavigator {
 
     override fun toFootprint() = router.push(Screen.Footprint)
 
+    override fun toSettings() = router.push(Screen.Settings)
+
     override fun back() {
         router.pop()
     }

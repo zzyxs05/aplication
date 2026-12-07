@@ -1,5 +1,7 @@
 package com.app.treasuremap.feature.find
 
+import androidx.compose.foundation.lazy.items
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -188,15 +190,50 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                TreasurePhoto(
-                    photoRef = t.photoRef,
-                    deps = deps,
-                    modifier = Modifier.fillMaxSize(),
+            Text(
+                text = t.name.ifBlank { "未命名宝藏" },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(12.dp))
+
+            if (t.photoUrls.size <= 1) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    TreasurePhoto(
+                        photoRef = t.photoUrls.firstOrNull().orEmpty(),
+                        deps = deps,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(t.photoUrls) { url ->
+                        Surface(
+                            modifier = Modifier.width(260.dp).height(260.dp),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            TreasurePhoto(
+                                photoRef = url,
+                                deps = deps,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "共 ${t.photoUrls.size} 张 · 左右滑动查看",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 

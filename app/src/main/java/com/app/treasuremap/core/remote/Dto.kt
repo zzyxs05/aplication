@@ -14,7 +14,10 @@ data class TreasureRow(
     @SerializedName("spot_key") val spotKey: String,
     @SerializedName("ordinal_in_spot") val ordinalInSpot: Int,
     val message: String,
+    val name: String? = null,
     @SerializedName("photo_url") val photoUrl: String? = null,
+    /** 多图：JSON 数组字符串。优先于 photo_url；旧数据该列为 null */
+    @SerializedName("photo_urls") val photoUrls: String? = null,
     @SerializedName("created_by") val createdBy: String,
     val anonymous: Boolean = false,
     @SerializedName("created_at") val createdAt: Long,
@@ -40,6 +43,15 @@ private const val EXTRA_FIND_NOTE = "findNote"
 private const val EXTRA_CLUE = "clue"
 
 private val dtoGson = Gson()
+
+/** 读多图列；空/坏数据回退到旧的 photo_url 单列 */
+private fun photoUrlsFrom(row: TreasureRow): List<String> {
+    val fromColumn = runCatching {
+        dtoGson.fromJson(row.photoUrls, Array<String>::class.java)?.toList()
+    }.getOrNull()?.filter { it.isNotBlank() }
+    if (!fromColumn.isNullOrEmpty()) return fromColumn
+    return listOfNotNull(row.photoUrl?.takeIf { it.isNotBlank() })
+}
 
 private fun JsonObject.stringOrNull(key: String): String? =
     get(key)?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
@@ -76,8 +88,9 @@ fun TreasureRow.toDomain(): Treasure = Treasure(
     point = GeoPoint(lat, lng),
     spotKey = spotKey,
     ordinalInSpot = ordinalInSpot,
+    name = name.orEmpty(),
     message = message,
-    photoRef = photoUrl.orEmpty(),
+    photoUrls = photoUrlsFrom(this),
     createdAt = createdAt,
     createdBy = createdBy,
     anonymous = anonymous,
@@ -93,8 +106,12 @@ fun Treasure.toRow(): TreasureRow = TreasureRow(
     lng = point.lng,
     spotKey = spotKey,
     ordinalInSpot = ordinalInSpot,
+    name = name.takeIf { it.isNotBlank() },
     message = message,
-    photoUrl = photoRef.takeIf { it.isNotBlank() },
+    photoUrl = photoUrls.firstOrNull()?.takeIf { it.isNotBlank() },
+    photoUrls = photoUrls.filter { it.isNotBlank() }
+        .takeIf { it.isNotEmpty() }
+        ?.let { dtoGson.toJson(it) },
     createdBy = createdBy,
     anonymous = anonymous,
     createdAt = createdAt,

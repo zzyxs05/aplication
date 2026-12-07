@@ -31,4 +31,7 @@ sealed interface Screen {
 
     /** 我的足迹：我埋过的、我找到的 */
     data object Footprint : Screen
+
+    /** 设置：退出登录等账号操作 */
+    data object Settings : Screen
 }

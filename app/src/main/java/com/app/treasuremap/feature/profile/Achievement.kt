@@ -1,4 +1,4 @@
-package com.app.treasuremap.feature.find
+package com.app.treasuremap.feature.profile
 
 import android.content.Context
 import com.app.treasuremap.contract.AppDependencies
@@ -26,16 +26,15 @@ internal data class FindHistory(
     val found: List<Treasure>,
 )
 
-/** 单个地点埋满这个数量，算"同点五连" */
 private const val SAME_SPOT_TARGET = 5
-
-/** 深夜档：0 点到 5 点，含 0 点不含 5 点 */
 private const val MIDNIGHT_START_HOUR = 0
 private const val MIDNIGHT_END_HOUR = 5
-
-/** 累计数量类成就的门槛 */
 private const val COLLECT_TARGET = 5
 private const val BURY_TARGET = 5
+
+/** 与 feature/find 的稀有度阈值保持一致 */
+private const val RARE_AFTER_DAYS = 30
+private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
 /** 读取足迹；任一查询失败都按空处理，页面照常展示 */
 internal suspend fun loadFindHistory(deps: AppDependencies, userId: String): FindHistory {
@@ -68,7 +67,6 @@ private fun foundInMidnight(treasure: Treasure): Boolean {
     return hour in MIDNIGHT_START_HOUR until MIDNIGHT_END_HOUR
 }
 
-/** 找到那一刻，这条宝藏是否已经沉睡超过稀有天数 */
 private fun foundWhileRare(treasure: Treasure): Boolean {
     val at = treasure.foundAt ?: return false
     return at - treasure.createdAt >= RARE_AFTER_DAYS * MILLIS_PER_DAY
@@ -86,7 +84,6 @@ internal class AchievementStore(context: Context) {
     fun unlockedAt(userId: String, achievement: Achievement): Long? =
         prefs.getLong(key(userId, achievement), 0L).takeIf { it > 0L }
 
-    /** 记下尚未记录的成就，返回这一次新记下的（调用方用来提示新解锁） */
     fun record(userId: String, achievements: List<Achievement>, at: Long): List<Achievement> {
         val fresh = achievements.filter { !prefs.contains(key(userId, it)) }
         if (fresh.isEmpty()) return emptyList()
