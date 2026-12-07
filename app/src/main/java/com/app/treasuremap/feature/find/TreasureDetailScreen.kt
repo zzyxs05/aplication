@@ -59,6 +59,7 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
     var distance by remember { mutableStateOf<Double?>(null) }
     var me by remember { mutableStateOf<String?>(null) }
     var spotNotes by remember { mutableStateOf<List<Treasure>>(emptyList()) }
+    var chainLinks by remember { mutableStateOf<List<ChainLink>>(emptyList()) }
 
     var showFoundDialog by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
@@ -73,11 +74,13 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    suspend fun refreshNotes(spotKey: String) {
-        spotNotes = runCatching { deps.treasureRepository.listBySpot(spotKey) }
+    suspend fun refreshSpot(spotKey: String) {
+        val all = runCatching { deps.treasureRepository.listBySpot(spotKey) }
             .getOrDefault(emptyList())
+        spotNotes = all
             .filter { !it.findNote.isNullOrBlank() }
             .sortedByDescending { it.foundAt ?: 0L }
+        chainLinks = buildChain(all)
     }
 
     LaunchedEffect(treasureId) {
@@ -88,7 +91,7 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
         if (t != null) {
             val p = runCatching { deps.locationProvider.currentLocation() }.getOrNull()
             distance = p?.let { haversineMeters(it, t.point) }
-            refreshNotes(t.spotKey)
+            refreshSpot(t.spotKey)
         }
     }
 
@@ -247,6 +250,16 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                 }
             }
 
+            val currentLink = chainLinks.firstOrNull { it.treasure.id == t.id }
+            if (currentLink != null && chainLinks.size > 1) {
+                Spacer(Modifier.height(24.dp))
+                ChainSection(
+                    links = chainLinks,
+                    current = currentLink,
+                    onOpen = { id -> deps.navigator.toTreasureDetail(id) },
+                )
+            }
+
             if (spotNotes.isNotEmpty()) {
                 Spacer(Modifier.height(24.dp))
                 NoteWall(notes = spotNotes)
@@ -316,7 +329,7 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
                         marking = false
                         if (fresh != null) {
                             treasure = fresh
-                            refreshNotes(fresh.spotKey)
+                            refreshSpot(fresh.spotKey)
                         }
                         when {
                             me == null -> errorMessage = "登录状态已失效，请重新登录后再试"
@@ -382,7 +395,7 @@ fun TreasureDetailScreen(deps: AppDependencies, treasureId: String) {
 
                             runCatching { deps.treasureRepository.getById(t.id) }.getOrNull()?.let {
                                 treasure = it
-                                refreshNotes(it.spotKey)
+                                refreshSpot(it.spotKey)
                             }
                         }
                     },
@@ -486,6 +499,125 @@ private fun InfoRow(label: String, value: String) {
             modifier = Modifier.width(88.dp),
         )
         Text(text = value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * 寻宝接龙：同一点位的多次埋藏串成一条链。
+ * 上一环被找到之后，下一环的位置才解锁；线索取自上一环留下的留言。
+ */
+@Composable
+private fun ChainSection(
+    links: List<ChainLink>,
+    current: ChainLink,
+    onOpen: (String) -> Unit,
+) {
+    Text(
+        text = "🔗 寻宝接龙",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "这个地点已经串成 ${links.size} 环，你在${current.ringLabel()}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(10.dp))
+
+    val previous = links.firstOrNull { it.ring == current.ring - 1 }
+    val next = links.firstOrNull { it.ring == current.ring + 1 }
+
+    if (previous != null) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "上一环 · 第 ${previous.ring} 环",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (previous.treasure.foundBy != null) "已找到" else "尚未找到",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = when {
+                        previous.treasure.foundBy == null -> "🔒 上一环还没被找到，线索还没解开"
+                        current.clue.isNullOrBlank() -> "🧩 上一环没有留下文字，只能靠现场找"
+                        else -> "🧩 线索：${current.clue}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { onOpen(previous.treasure.id) }) {
+                    Text("回到上一环")
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    if (next != null) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "下一环 · 第 ${next.ring} 环",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (next.unlocked) "已解锁" else "待解锁",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (next.unlocked) {
+                        "这一环已经解开，可以顺着去找下一处了"
+                    } else {
+                        "🔒 找到本条之后才会解锁下一环的位置"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    enabled = next.unlocked,
+                    onClick = { onOpen(next.treasure.id) },
+                ) {
+                    Text(if (next.unlocked) "走向下一环" else "尚未解锁")
+                }
+            }
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Text(
+                text = "🏁 这是本地点接龙链的最后一环",
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
     }
 }
 
