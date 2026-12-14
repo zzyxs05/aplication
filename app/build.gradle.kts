@@ -13,12 +13,19 @@ android {
 
     defaultConfig {
         applicationId = "com.app.treasuremap"
-        minSdk = 35
+        minSdk = 34
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 高德地图原生库只有 arm64-v8a / armeabi-v7a。若同时打进 Compose 的 x86_64
+        // 库，模拟器会按 x86_64 加载，导致高德 ARM 库找不到 → 地图黑屏。
+        // 只保留 ARM ABI，雷电等 x86_64 模拟器会启用 ARM 转译，地图正常显示。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         // ---- 从 local.properties 读取密钥并注入 ----
         // local.properties 不进 Git，各人只填自己的值
@@ -98,9 +105,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
 
-    // ---- 高德：3D 地图 ----
-    // 3dmap 10.0.600 已内置定位 SDK，再单独引 com.amap.api:location 会因
-    // com.amap.api.location.* 重复而报 Duplicate class。
-    // 3dmap 只提供 armeabi-v7a / arm64-v8a，地图必须真机测试。
-    implementation("com.amap.api:3dmap:10.0.600")
+    // ---- 高德：3D 地图 + 定位 + 搜索一体化 ----
+    // 11.3.100 在 x86_64 模拟器（雷电等）也能正常渲染地图；旧的 10.0.600
+    // 会因缺少 x86 原生库而在模拟器上黑屏。该包已内置定位 SDK，
+    // 无需再单独引 com.amap.api:location，否则会 Duplicate class。
+    implementation("com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1")
 }
