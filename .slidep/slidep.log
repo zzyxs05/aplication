@@ -1,0 +1,4 @@
+=== boot pid=11400 ts=2026-12-14 14:29:53.769 cwd=c:\Users\shixz\Desktop\study\aplication argv=C:\Users\shixz\.workbuddy\binaries\node\versions\22.23.4-6\node_modules\@tencent\slidep\dist\index.js create C:/Users/shixz/Desktop/study/aplication/期末汇报/期末汇报.pptx ===
+[2026-12-14 14:29:53.766] [INFO ] [pid=11400] [editor-client] open send url=http://127.0.0.1:39099/t/6c56644c7343990a65af2ff6bcbcfb0cb3d80744f4ebe8c56213262b9d081205/localapi/open filePath=C:\Users\shixz\Desktop\study\aplication\期末汇报\期末汇报.pptx
+[2026-12-14 14:29:53.947] [INFO ] [pid=11400] [editor-client] open ok fileId=46CEB2EC fileType=slide filePath=C:\Users\shixz\Desktop\study\aplication\期末汇报\期末汇报.pptx ms=168
+[2026-12-14 14:29:53.964] [INFO ] [pid=11400] [mcp] mcp:slide_get_info response ms=10
