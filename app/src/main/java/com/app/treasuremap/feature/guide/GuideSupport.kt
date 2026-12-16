@@ -20,7 +20,6 @@ import com.app.treasuremap.contract.model.GeoPoint
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** 走到这个距离内震动一次 */
 internal const val NEAR_RADIUS_M = 50.0
@@ -34,18 +33,6 @@ internal const val TOUCH_RADIUS_M = 10.0
  * 阈值上留 15m 缓冲：GPS 在阈值附近来回跳时，没有缓冲会连着震个不停。
  */
 internal const val REARM_MARGIN_M = 15.0
-
-/** 两点间的大圆距离（米）。本模块自算，不引用 core 的实现 */
-internal fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
-    val earthRadiusM = 6371000.0
-    val dLat = Math.toRadians(b.lat - a.lat)
-    val dLng = Math.toRadians(b.lng - a.lng)
-    val lat1 = Math.toRadians(a.lat)
-    val lat2 = Math.toRadians(b.lat)
-    val h = sin(dLat / 2) * sin(dLat / 2) +
-        cos(lat1) * cos(lat2) * sin(dLng / 2) * sin(dLng / 2)
-    return 2 * earthRadiusM * atan2(sqrt(h), sqrt(1 - h))
-}
 
 /** 从 [from] 看向 [to] 的方位角，0 = 正北，顺时针增大 */
 internal fun bearingDegrees(from: GeoPoint, to: GeoPoint): Double {
@@ -62,10 +49,6 @@ internal fun normalizeDegrees(degrees: Double): Double {
     val mod = degrees % 360.0
     return if (mod < 0) mod + 360.0 else mod
 }
-
-/** 距离展示：1 公里内显示米，超过显示公里（保留一位小数） */
-internal fun formatDistance(meters: Double): String =
-    if (meters < 1000.0) "${meters.toInt()}m" else "%.1fkm".format(meters / 1000.0)
 
 /** 精细或粗略任一授权即可 */
 internal val GUIDE_LOCATION_PERMISSIONS = arrayOf(

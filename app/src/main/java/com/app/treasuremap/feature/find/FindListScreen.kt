@@ -44,6 +44,7 @@ import com.app.treasuremap.contract.AppDependencies
 import com.app.treasuremap.contract.model.GeoPoint
 import com.app.treasuremap.contract.model.TreasureListItem
 import com.app.treasuremap.contract.model.TreasureStatus
+import com.app.treasuremap.core.util.formatDistance
 
 /**
  * 找宝藏列表页：定位后按距离展示附近宝藏，点击卡片进详情。

@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.treasuremap.contract.AppDependencies
+import com.app.treasuremap.core.util.formatDistance
+import com.app.treasuremap.core.util.haversineMeters
 import com.app.treasuremap.contract.model.Treasure
 import com.app.treasuremap.contract.model.TreasureStatus
 import java.util.Calendar

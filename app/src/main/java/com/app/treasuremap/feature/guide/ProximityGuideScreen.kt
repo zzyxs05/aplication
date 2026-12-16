@@ -43,6 +43,8 @@ import com.app.treasuremap.contract.AppDependencies
 import com.app.treasuremap.contract.model.GeoPoint
 import com.app.treasuremap.contract.model.Treasure
 import com.app.treasuremap.contract.model.TreasureStatus
+import com.app.treasuremap.core.util.formatDistance
+import com.app.treasuremap.core.util.haversineMeters
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -136,7 +138,7 @@ fun ProximityGuideScreen(deps: AppDependencies, treasureId: String) {
 
     val target = treasure
     val here = position
-    val distance = if (target != null && here != null) distanceMeters(here, target.point) else null
+    val distance = if (target != null && here != null) haversineMeters(here, target.point) else null
     val bearing = if (target != null && here != null) bearingDegrees(here, target.point) else null
     val deviceAzimuth = azimuth.value
     val arrowDegrees = when {
