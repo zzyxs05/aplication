@@ -8,6 +8,7 @@ import com.app.treasuremap.contract.AppDependencies
 import com.app.treasuremap.contract.model.BuryInput
 import com.app.treasuremap.contract.model.GeoPoint
 import com.app.treasuremap.contract.model.Treasure
+import com.app.treasuremap.core.util.NEARBY_HINT_RADIUS_M
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,14 +27,6 @@ const val CLUE_MAX_LENGTH = 60
 /** 宝藏名字长度限制（按字符数算） */
 const val NAME_MIN_LENGTH = 2
 const val NAME_MAX_LENGTH = 20
-
-/**
- * 该半径内已有点时先弹确认框，把"是不是同一个地点"的判断交给用户。
- *
- * 与 core 的同一地点判定半径是两回事：那个是自动聚类的阈值，这里是提示阈值，
- * 所以在本模块内单独定义，不引用 core 的常量。
- */
-private const val NEARBY_HINT_RADIUS_M = 50.0
 
 /** 坐标来源，只用于界面文案 */
 enum class PointSource { NONE, LOCATION, MAP, INITIAL }
